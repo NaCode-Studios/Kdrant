@@ -366,7 +366,7 @@ internal object Commands {
     private const val DEFAULT_RECALL = 0.99
 
     private val USAGE = """
-        kdrant — the Qdrant operations that are not requests
+        kdrant: the Qdrant operations that are not requests
 
         Usage:
           kdrant health

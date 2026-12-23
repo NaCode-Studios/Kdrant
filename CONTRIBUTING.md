@@ -4,7 +4,11 @@ Thanks for your interest in contributing.
 
 ## Getting started
 
-- JDK 17+ is required. Docker is only needed to run the integration tests.
+- JDK 17+ is required.
+- The integration tests need a Qdrant, and are skipped without one. With Docker they start it themselves.
+  Without Docker, download the binaries from [Qdrant's releases](https://github.com/qdrant/qdrant/releases)
+  and point `KDRANT_QDRANT_HOME` at a directory that holds each one as `<tag>/qdrant`, for example
+  `v1.21.0/qdrant`.
 - Build and test everything: `./gradlew build`.
 
 ## Pull requests
