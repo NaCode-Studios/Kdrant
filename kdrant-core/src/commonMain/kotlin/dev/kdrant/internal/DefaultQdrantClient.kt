@@ -13,7 +13,7 @@ import dev.kdrant.dsl.SearchMatrixBuilder
 import dev.kdrant.dsl.UpdateAliasesBuilder
 import dev.kdrant.dsl.UpdateCollectionBuilder
 import dev.kdrant.dsl.UpsertBuilder
-import dev.kdrant.dsl.hasConditions
+import dev.kdrant.dsl.isEmptyFilter
 import dev.kdrant.dsl.requireConditions
 import dev.kdrant.model.AliasDescription
 import dev.kdrant.model.ClusterOperation
@@ -298,10 +298,7 @@ internal class DefaultQdrantClient(
         when (selector) {
             is DeleteSelector.Ids ->
                 require(selector.ids.isNotEmpty()) { "delete(ids) needs at least one id" }
-            is DeleteSelector.ByFilter ->
-                require(selector.filter.hasConditions()) {
-                    "delete-by-filter requires at least one condition; an empty filter would match every point"
-                }
+            is DeleteSelector.ByFilter -> selector.filter.requireConditions("delete-by-filter")
         }
         transport.delete(name, selector, wait)
     }
@@ -542,7 +539,7 @@ internal class DefaultQdrantClient(
     ): List<FacetHit> {
         limit?.let { require(it >= 1) { "facet 'limit' must be >= 1, was $it" } }
         val built = FilterBuilder().apply(filter).build()
-        val effectiveFilter = built.takeIf { it.hasConditions() }
+        val effectiveFilter = built.takeUnless { it.isEmptyFilter() }
         return transport.facet(name, key, effectiveFilter, limit, exact)
     }
 

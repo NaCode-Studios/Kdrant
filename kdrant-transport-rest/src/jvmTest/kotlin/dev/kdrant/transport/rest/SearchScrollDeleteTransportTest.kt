@@ -127,6 +127,23 @@ class SearchScrollDeleteTransportTest {
     }
 
     @Test
+    fun `delete by a filter whose only condition is an empty sub-filter is rejected before any request`() {
+        // Qdrant matches every point with {"must": [{}]}, so this is the same footgun one level down.
+        var calls = 0
+        val engine = MockEngine { _ -> calls++; respond(okBody, HttpStatusCode.OK, jsonHeaders) }
+        val client = QdrantClient(RestQdrantTransport(kdrantConfig("h", 6333) {}, engine))
+        client.use {
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException::class.java) {
+                runBlocking { it.delete("docs") { must { filter { must { } } } } }
+            }
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException::class.java) {
+                runBlocking { it.batchUpdate("docs") { delete(byFilter { must { filter { } } }) } }
+            }
+        }
+        assertEquals(0, calls)
+    }
+
+    @Test
     fun `searchBatch posts to points-query-batch and maps each result`() {
         lateinit var captured: HttpRequestData
         val engine = MockEngine { request ->

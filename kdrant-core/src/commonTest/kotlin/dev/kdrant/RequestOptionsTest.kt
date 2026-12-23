@@ -49,4 +49,24 @@ class RequestOptionsTest {
         assertFailsWith<IllegalArgumentException> { PointsUpdateOperation.UpdateVectors(emptyList(), onlyIf = Filter()) }
         UpsertCondition(filter = filter { must { "version" lt 7 } })
     }
+
+    /** What a filter built from optional parts comes to when none of them is there. */
+    @Test
+    fun aFilterThatIsEmptyFurtherDownIsStillEmpty() {
+        val empty = listOf(
+            filter { must { filter { } } },
+            filter { must { filter { must { filter { } } } } },
+            filter { should { "version" lt 7; filter { } } },
+            filter { minShould(1) { "version" lt 7; filter { } } },
+        )
+        empty.forEach { assertFailsWith<IllegalArgumentException>("$it") { UpsertCondition(filter = it) } }
+
+        val selective = listOf(
+            filter { must { "version" lt 7; filter { } } },
+            filter { must { filter { mustNot { "version" lt 7 } } } },
+            filter { minShould(2) { "version" lt 7; filter { } } },
+            filter { must { nested("tags") { } } },
+        )
+        selective.forEach { UpsertCondition(filter = it) }
+    }
 }

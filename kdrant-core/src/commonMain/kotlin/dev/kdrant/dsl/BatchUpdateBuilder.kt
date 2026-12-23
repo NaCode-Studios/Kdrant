@@ -91,9 +91,7 @@ public class BatchUpdateBuilder {
      */
     public fun byFilter(configure: FilterBuilder.() -> Unit): DeleteSelector {
         val filter = FilterBuilder().apply(configure).build()
-        require(filter.hasConditions()) {
-            "byFilter requires at least one condition; an empty filter would match every point"
-        }
+        filter.requireConditions("byFilter")
         return DeleteSelector.ByFilter(filter)
     }
 
