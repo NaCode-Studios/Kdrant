@@ -5,6 +5,7 @@ import dev.kdrant.KdrantException
 import dev.kdrant.QdrantClient
 import dev.kdrant.dsl.ClauseBuilder
 import dev.kdrant.dsl.CreateCollectionBuilder
+import dev.kdrant.dsl.SearchBuilder
 import dev.kdrant.dsl.UpsertBuilder
 import dev.kdrant.dsl.filter
 import dev.kdrant.dsl.payloadOf
@@ -57,6 +58,7 @@ import dev.kdrant.sampleQueries
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
 import kotlinx.serialization.json.JsonPrimitive
@@ -199,6 +201,15 @@ public class QdrantClientContractSuite(
             indexGapsOfPartialMatches()
         },
         case("recall is measured against the exact search") { recallAgainstExact() },
+        case("a condition finds the same points whatever shape the payload has") { conditionsOnEveryShape() },
+        case("an ordered scroll and a facet are refused without an index that serves them") { someReadsNeedAnIndex() },
+        case("a point that is not there is not reported as a missing collection") { missingPointIsReportedAsSuch() },
+        case("a payload is read and changed by the path of a key") { payloadPaths() },
+        case("each distance reports its own score, and a threshold keeps what is better") { scoresOfEachDistance() },
+        case("a fusion scores by place or by score, as its formula says") { fusionScores() },
+        case("a point with a list under the group key is in every group it names") { groupsOfAList() },
+        case("a write that is refused leaves nothing of itself behind") { refusedWritesLeaveNothing() },
+        case("a uuid is one id however it is written") { uuidSpellings() },
     )
 
     private fun case(name: String, run: suspend () -> Unit): Pair<String, suspend () -> Unit> = name to run
@@ -2048,6 +2059,250 @@ public class QdrantClientContractSuite(
         }
     }
 
+    /**
+     * What each condition makes of a value that is a list, a null, a float where an integer was asked for or
+     * an object. None of it is in the reference documentation, all of it decides what a filter returns, and a
+     * transport that is not Qdrant has to be held to it by name.
+     */
+    public suspend fun conditionsOnEveryShape() {
+        withCollection { name ->
+            client.upsert(name, wait = true) {
+                PAYLOAD_SHAPES.forEachIndexed { i, shape ->
+                    point(i + 1L) { vector(1.0f, 0.0f, 0.0f, 0.0f); payload("k" to shape) }
+                }
+                point(21) { vector(1.0f, 0.0f, 0.0f, 0.0f) }
+            }
+            val wrong = CONDITIONS_ON_SHAPES.mapNotNull { (what, expected, condition) ->
+                val found = client.scroll(name, pageSize = 50) { filter { must(condition) } }.toList()
+                    .map { (it.id as PointId.Num).value.toInt() }.toSet()
+                if (found == expected) null else "$what: expected $expected and found $found"
+            }
+            assertEquals(emptyList(), wrong)
+        }
+    }
+
+    public suspend fun someReadsNeedAnIndex() {
+        withCollection { name ->
+            seed(name)
+            suspend fun assertRefused(what: String, read: suspend () -> Unit) {
+                assertIs<KdrantException.InvalidRequest>(runCatching { read() }.exceptionOrNull(), what)
+            }
+            assertRefused("a facet with no index") { client.facet(name, key = "lang") }
+            assertRefused("an order with no index") { client.scroll(name) { orderBy("year") }.toList() }
+
+            client.createPayloadIndex(name, "lang", PayloadSchemaType.KEYWORD, wait = true)
+            client.createPayloadIndex(name, "year", wait = true) { integer { lookup = false; range = true } }
+
+            assertRefused("an order by text") { client.scroll(name) { orderBy("lang") }.toList() }
+            assertRefused("a facet over an index for ranges") { client.facet(name, key = "year") }
+            assertEquals(
+                listOf(2023L, 2024L),
+                client.scroll(name) { orderBy("year"); filter { must { "lang" eq "it" } } }.toList()
+                    .map { it.orderValue?.jsonPrimitive?.content?.toLong() },
+            )
+            assertEquals(listOf(2L, 1L), client.facet(name, key = "lang").map { it.count })
+        }
+    }
+
+    /** A caller who catches a missing collection creates one, which is no answer to a point that was deleted. */
+    public suspend fun missingPointIsReportedAsSuch() {
+        withCollection { name ->
+            seed(name)
+            val gone = PointId.num(404)
+            val attempts: Map<String, suspend () -> Unit> = mapOf(
+                "search" to { client.search(name) { query(gone) } },
+                "setPayload" to {
+                    client.setPayload(name, payloadOf("a" to 1), DeleteSelector.Ids(listOf(gone)), wait = true)
+                },
+                "updateVectors" to {
+                    val vector = VectorData.Dense(listOf(1.0f, 0.0f, 0.0f, 0.0f))
+                    client.updateVectors(name, listOf(PointVectors(gone, vector)), wait = true)
+                },
+            )
+            for ((what, attempt) in attempts) {
+                val error = runCatching { attempt() }.exceptionOrNull()
+                assertIs<KdrantException.InvalidRequest>(error, "$what: $error")
+                assertTrue("404" in error.message.orEmpty(), "$what does not say which point: ${error.message}")
+            }
+            client.delete(name, listOf(gone), wait = true)
+            assertEquals(listOf(PointId.num(1)), client.retrieve(name, listOf(PointId.num(1), gone)).map { it.id })
+        }
+    }
+
+    public suspend fun payloadPaths() {
+        withCollection { name ->
+            val one = DeleteSelector.Ids(listOf(PointId.num(1)))
+            client.upsert(name, wait = true) {
+                point(1) {
+                    vector(1.0f, 0.0f, 0.0f, 0.0f)
+                    payload(
+                        "m" to mapOf("s" to 1, "z" to 2),
+                        "arr" to listOf(mapOf("x" to 1, "y" to 2), mapOf("x" to 3)),
+                    )
+                }
+            }
+            suspend fun read(what: WithPayload) = client.retrieve(name, listOf(PointId.num(1)), what).single().payload
+
+            assertEquals(payloadOf("m" to mapOf("s" to 1)), read(WithPayload.include("m.s")))
+            assertEquals(
+                payloadOf("arr" to listOf(mapOf("x" to 1), mapOf("x" to 3))),
+                read(WithPayload.include("arr[].x")),
+            )
+            assertEquals(
+                payloadOf("m" to mapOf("z" to 2), "arr" to listOf(mapOf("y" to 2), emptyMap<String, Any>())),
+                read(WithPayload.exclude("m.s", "arr[].x")),
+            )
+
+            client.setPayload(name, payloadOf("w" to 1), one, key = "m.deep", wait = true)
+            client.setPayload(name, payloadOf("w" to 1), one, key = "arr[0]", wait = true)
+            client.deletePayload(name, listOf("m.s", "arr[].x", "absent"), one, wait = true)
+            assertEquals(
+                payloadOf(
+                    "m" to mapOf("z" to 2, "deep" to mapOf("w" to 1)),
+                    "arr" to listOf(mapOf("y" to 2, "w" to 1), emptyMap<String, Any>()),
+                ),
+                read(WithPayload.All),
+            )
+            client.setPayload(name, payloadOf("m" to null, "arr" to 1), one, wait = true)
+            assertEquals(payloadOf("arr" to 1), read(WithPayload.All), "a key set to null is a key removed")
+        }
+    }
+
+    public suspend fun scoresOfEachDistance() {
+        val expected = mapOf(
+            Distance.DOT to listOf(3L to 7.0f, 2L to 2.0f, 1L to 1.0f),
+            Distance.COSINE to listOf(3L to 0.98995f, 1L to 0.70711f, 2L to 0.70711f),
+            Distance.EUCLID to listOf(1L to 1.0f, 2L to 1.41421f, 3L to 3.60555f),
+            Distance.MANHATTAN to listOf(1L to 1.0f, 2L to 2.0f, 3L to 5.0f),
+        )
+        for ((metric, scores) in expected) {
+            withCollection(create = { vector { size = 2; distance = metric } }) { name ->
+                client.upsert(name, wait = true) {
+                    point(1) { vector(1.0f, 0.0f) }
+                    point(2) { vector(0.0f, 2.0f) }
+                    point(3) { vector(3.0f, 4.0f) }
+                }
+                val hits = client.search(name) { query(1.0f, 1.0f) }
+                assertEquals(
+                    scores.map {
+                        it.first
+                    }.first(),
+                    (hits.first().id as PointId.Num).value.toLong(), "$metric",
+                )
+                for ((id, score) in scores) {
+                    val hit = hits.single { it.id == PointId.num(id) }
+                    assertEquals(score, hit.score, absoluteTolerance = 0.0001f, "$metric, point $id")
+                }
+                // Between the first score and the second when they differ, and past every one when they do not.
+                val limit = scores[0].second * 0.6 + scores[1].second * 0.4
+                val better = client.search(name) { query(1.0f, 1.0f); scoreThreshold = limit }
+                assertEquals(listOf(PointId.num(scores[0].first)), better.map { it.id }, "$metric over $limit")
+            }
+        }
+        withCollection(
+            create = { vector { size = 2; distance = Distance.EUCLID; multivector = MultiVectorComparator.MAX_SIM } },
+        ) { name ->
+            client.upsert(name, wait = true) {
+                point(1) { vector(VectorData.MultiDense(listOf(listOf(1.0f, 0.0f), listOf(0.5f, 0.5f)))) }
+                point(2) { vector(VectorData.MultiDense(listOf(listOf(0.0f, 2.0f)))) }
+            }
+            val hits = client.search(name) { queryMulti(listOf(listOf(1.0f, 0.0f), listOf(0.0f, 1.0f))) }
+            assertEquals(listOf(PointId.num(1), PointId.num(2)), hits.map { it.id })
+            assertEquals(0.70711f, hits[0].score, absoluteTolerance = 0.0001f)
+            assertEquals(2.44949f, hits[1].score, absoluteTolerance = 0.0001f)
+        }
+    }
+
+    public suspend fun fusionScores() {
+        withCollection(create = { vector { size = 2; distance = Distance.DOT } }) { name ->
+            client.upsert(name, wait = true) {
+                point(1) { vector(1.0f, 0.0f) }
+                point(2) { vector(0.0f, 1.0f) }
+                point(3) { vector(0.5f, 0.5f) }
+                point(4) { vector(0.1f, 0.05f) }
+            }
+            suspend fun assertScores(vararg expected: Pair<Long, Float>, fusion: SearchBuilder.() -> Unit) {
+                val hits = client.search(name) {
+                    prefetch { query(1.0f, 0.0f); limit = 3 }
+                    prefetch { query(0.0f, 1.0f); limit = 2 }
+                    fusion()
+                }
+                assertEquals(expected.map { PointId.num(it.first) }.toSet(), hits.map { it.id }.toSet())
+                for ((id, score) in expected) {
+                    val hit = hits.single { it.id == PointId.num(id) }
+                    assertEquals(score, hit.score, absoluteTolerance = 0.0001f, "point $id")
+                }
+            }
+            assertScores(3L to 0.66667f, 1L to 0.5f, 2L to 0.5f, 4L to 0.25f) { rrf() }
+            assertScores(3L to 0.18182f, 1L to 0.1f, 2L to 0.1f, 4L to 0.08333f) { rrf(k = 10) }
+            assertScores(3L to 0.93333f, 1L to 0.75f, 2L to 0.5f, 4L to 0.5f) { rrf(weights = listOf(3.0f, 1.0f)) }
+            assertScores(3L to 0.86983f, 1L to 0.67249f, 2L to 0.61785f, 4L to 0.33984f) { dbsf() }
+            assertScores(1L to 1.0f) { rrf(); filter { must { hasId(PointId.num(1)) } } }
+        }
+    }
+
+    public suspend fun groupsOfAList() {
+        withCollection { name ->
+            client.upsert(name, wait = true) {
+                point(1) { vector(1.0f, 0.0f, 0.0f, 0.0f); payload("g" to listOf("a", "b")) }
+                point(2) { vector(0.9f, 0.1f, 0.0f, 0.0f); payload("g" to "a") }
+                point(3) { vector(0.0f, 1.0f, 0.0f, 0.0f); payload("g" to 7) }
+                point(4) { vector(0.0f, 0.0f, 1.0f, 0.0f) }
+            }
+            suspend fun groups(size: Int, limit: Int) =
+                client.searchGroups(name, groupBy = "g", groupSize = size, limit = limit) {
+                    query(1.0f, 0.0f, 0.0f, 0.0f)
+                }.associate { group -> group.id.content to group.hits.map { (it.id as PointId.Num).value.toInt() } }
+
+            assertEquals(mapOf("a" to listOf(1, 2), "b" to listOf(1), "7" to listOf(3)), groups(size = 5, limit = 5))
+            assertEquals(mapOf("a" to listOf(1), "b" to listOf(1)), groups(size = 1, limit = 2))
+        }
+    }
+
+    public suspend fun refusedWritesLeaveNothing() {
+        withCollection { name ->
+            val short = VectorData.Dense(listOf(1.0f))
+            val whole = VectorData.Dense(listOf(1.0f, 0.0f, 0.0f, 0.0f))
+            assertIs<KdrantException.InvalidRequest>(
+                runCatching {
+                    client.upsert(
+                        name,
+                        flowOf(PointStruct(PointId.num(1), whole), PointStruct(PointId.num(2), short)),
+                        wait = true,
+                    )
+                }.exceptionOrNull(),
+            )
+            assertEquals(0L, client.count(name), "half of a refused upsert was written")
+
+            assertIs<KdrantException.InvalidRequest>(
+                runCatching {
+                    client.batchUpdate(name, wait = true) {
+                        upsert { point(3) { vector(whole) } }
+                        upsert { point(4) { vector(short) } }
+                    }
+                }.exceptionOrNull(),
+            )
+            assertEquals(1L, client.count(name), "the writes of a batch before the refused one stand")
+            assertIs<KdrantException.AlreadyExists>(
+                runCatching { client.createCollection(name) { vector { size = 4; distance = Distance.DOT } } }
+                    .exceptionOrNull(),
+            )
+        }
+    }
+
+    public suspend fun uuidSpellings() {
+        withCollection { name ->
+            val spellings = listOf(UUID, UUID.uppercase(), UUID.replace("-", ""))
+            for (spelling in spellings) {
+                client.upsert(name, wait = true) { point(spelling) { vector(1.0f, 0.0f, 0.0f, 0.0f) } }
+            }
+            assertEquals(1L, client.count(name))
+            assertEquals(1L, client.count(name) { must { hasId(PointId.uuid(spellings[1])) } })
+            val read = client.retrieve(name, listOf(PointId.uuid(spellings[2])))
+            assertEquals(listOf(PointId.uuid(UUID)), read.map { it.id })
+        }
+    }
+
     private fun nextName(): String = "$namePrefix-${++created}"
 
     private suspend fun drop(name: String) {
@@ -2095,6 +2350,62 @@ public class QdrantClientContractSuite(
             "phrases" to PayloadIndexParams.Text(phraseMatching = true),
             "a[].x" to PayloadIndexParams.Keyword(),
             "x" to null,
+        )
+
+        /** One payload value per point, from id 1. The point after the last has no payload at all. */
+        val PAYLOAD_SHAPES = listOf(
+            "it", listOf("it", "en"), null, emptyList<Any>(), 7, 7.0, listOf(null), true, "7", mapOf("x" to "it"),
+            listOf(mapOf("x" to "it"), mapOf("x" to "en", "y" to listOf(1, 2))), "The quick-brown Fox", "2024-06-01",
+            "2024-06-01T10:00:00+02:00", 7.5, listOf(1, listOf(2, 3)), "IT", "2024-06-01 09:00:00",
+            mapOf("lon" to 9.0, "lat" to 45.0),
+            listOf(
+                mapOf("lon" to 50, "lat" to 50),
+                mapOf(
+                    "lon" to 9.1,
+                    "lat" to 45.1,
+                ),
+            ),
+        )
+
+        val WITH_A_VALUE = (1..21).toSet() - setOf(3, 4, 21)
+
+        /** What is asked, the points it finds and the condition. */
+        val CONDITIONS_ON_SHAPES: List<Triple<String, Set<Int>, ClauseBuilder.() -> Unit>> = listOf(
+            Triple("a word", setOf(1, 2)) { "k" eq "it" },
+            Triple("an integer", setOf(5)) { "k" eq 7 },
+            Triple("a boolean", setOf(8)) { "k" eq true },
+            Triple("any word", setOf(1, 2)) { matchAny("k", "it", "zz") },
+            Triple("any integer", setOf(5, 16)) { matchAny("k", 7, 1, 2) },
+            Triple("except a word", WITH_A_VALUE - setOf(1, 7)) { matchExcept("k", "it") },
+            Triple("except an integer", WITH_A_VALUE - setOf(5, 7)) { matchExcept("k", 7) },
+            Triple("from a number", setOf(5, 6, 15)) { "k" gte 7 },
+            Triple("up to a number", setOf(16)) { "k" lt 3 },
+            Triple("a time", setOf(13, 14)) {
+                datetimeRange("k", gte = "2024-06-01T00:00:00Z", lt = "2024-06-01T08:30:00Z")
+            },
+            Triple("empty", setOf(3, 4, 21)) { isEmpty("k") },
+            Triple("null", setOf(3, 7)) { isNull("k") },
+            Triple("one value or more", WITH_A_VALUE) { valuesCount("k", gte = 1) },
+            Triple("no value", setOf(3, 4, 21)) { valuesCount("k", lt = 1) },
+            Triple("two values", setOf(2, 11, 16, 20)) { valuesCount("k", gte = 2, lte = 2) },
+            Triple("every word of a text", setOf(12)) { matchText("k", "fox QUICK") },
+            Triple("half a word", emptySet()) { matchText("k", "uic") },
+            Triple("any word of a text", setOf(12)) { matchTextAny("k", "brown wolf") },
+            Triple("a phrase", setOf(12)) { matchPhrase("k", "quick brown") },
+            Triple("a phrase out of order", emptySet()) { matchPhrase("k", "brown quick") },
+            Triple("a field of an object", setOf(10)) { "k.x" eq "it" },
+            Triple("a field of the objects of a list", setOf(11)) { "k[].x" eq "it" },
+            Triple("one element", setOf(2)) { "k[1]" eq "en" },
+            Triple("a list in a list", setOf(11)) { "k[].y" eq 2 },
+            Triple("one element meeting two conditions", setOf(11)) { nested("k") { must { "x" eq "en"; "y" eq 1 } } },
+            Triple("two elements meeting one each", emptySet()) { nested("k") { must { "x" eq "it"; "y" eq 1 } } },
+            Triple("within a radius", setOf(19)) { geoRadius("k", GeoPoint(lon = 9.0, lat = 45.0), 1000.0) },
+            Triple("within a box", setOf(19, 20)) {
+                geoBoundingBox("k", GeoPoint(lon = 8.0, lat = 46.0), GeoPoint(lon = 10.0, lat = 44.0))
+            },
+            Triple("within a polygon", setOf(19, 20)) {
+                geoPolygon("k", listOf(TRIANGLE[0], TRIANGLE[1], TRIANGLE[2], TRIANGLE[0]))
+            },
         )
     }
 }

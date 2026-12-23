@@ -379,4 +379,40 @@ public abstract class QdrantClientContract {
     @Test
     public fun `recall is measured against the exact search`(): Unit =
         runBlocking { suite.recallAgainstExact() }
+
+    @Test
+    public fun `a condition finds the same points whatever shape the payload has`(): Unit =
+        runBlocking { suite.conditionsOnEveryShape() }
+
+    @Test
+    public fun `an ordered scroll and a facet are refused without an index that serves them`(): Unit =
+        runBlocking { suite.someReadsNeedAnIndex() }
+
+    @Test
+    public fun `a point that is not there is not reported as a missing collection`(): Unit =
+        runBlocking { suite.missingPointIsReportedAsSuch() }
+
+    @Test
+    public fun `a payload is read and changed by the path of a key`(): Unit =
+        runBlocking { suite.payloadPaths() }
+
+    @Test
+    public fun `each distance reports its own score, and a threshold keeps what is better`(): Unit =
+        runBlocking { suite.scoresOfEachDistance() }
+
+    @Test
+    public fun `a fusion scores by place or by score, as its formula says`(): Unit =
+        runBlocking { suite.fusionScores() }
+
+    @Test
+    public fun `a point with a list under the group key is in every group it names`(): Unit =
+        runBlocking { suite.groupsOfAList() }
+
+    @Test
+    public fun `a write that is refused leaves nothing of itself behind`(): Unit =
+        runBlocking { suite.refusedWritesLeaveNothing() }
+
+    @Test
+    public fun `a uuid is one id however it is written`(): Unit =
+        runBlocking { suite.uuidSpellings() }
 }

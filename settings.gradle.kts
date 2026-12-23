@@ -25,6 +25,7 @@ include(
     "kdrant-koog",
     "kdrant-transport-grpc",
     "kdrant-migrate",
+    "kdrant-inmemory",
     "kdrant-cli",
     "kdrant-mcp",
     "kdrant-testkit",

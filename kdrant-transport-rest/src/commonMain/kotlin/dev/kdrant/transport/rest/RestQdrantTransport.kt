@@ -7,6 +7,7 @@ import dev.kdrant.KdrantException
 import dev.kdrant.internal.DegradedState
 import dev.kdrant.internal.InternalKdrantApi
 import dev.kdrant.internal.KdrantJson
+import dev.kdrant.internal.namesSomethingElseMissing
 import dev.kdrant.model.AliasDescription
 import dev.kdrant.model.AliasOperation
 import dev.kdrant.model.ClusterOperation
@@ -1146,7 +1147,7 @@ internal class RestQdrantTransport(
         }
 
     private fun notFound(collection: String?, message: String?): KdrantException =
-        if (collection != null) {
+        if (collection != null && !namesSomethingElseMissing(message)) {
             KdrantException.CollectionNotFound(collection, message)
         } else {
             KdrantException.InvalidRequest(message ?: "Not found (HTTP 404)")

@@ -1041,6 +1041,10 @@ public final class dev/kdrant/internal/KdrantJsonKt {
 	public static final fun getKdrantJson ()Lkotlinx/serialization/json/Json;
 }
 
+public final class dev/kdrant/internal/NotFoundKt {
+	public static final fun namesSomethingElseMissing (Ljava/lang/String;)Z
+}
+
 public final class dev/kdrant/model/AcornSearchParams {
 	public static final field Companion Ldev/kdrant/model/AcornSearchParams$Companion;
 	public fun <init> ()V

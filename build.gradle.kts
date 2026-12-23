@@ -147,6 +147,7 @@ configure(
         project(":kdrant-koog"),
         project(":kdrant-transport-grpc"),
         project(":kdrant-migrate"),
+        project(":kdrant-inmemory"),
         project(":kdrant-cli"),
         project(":kdrant-testkit"),
         project(":example-rag"),
@@ -213,6 +214,7 @@ dependencies {
     dokka(project(":kdrant-transport-rest"))
     dokka(project(":kdrant-otel"))
     dokka(project(":kdrant-migrate"))
+    dokka(project(":kdrant-inmemory"))
 }
 
 // Coverage over the published library modules. The example and the benchmark harness are excluded:
@@ -228,6 +230,7 @@ dependencies {
     kover(project(":kdrant-otel"))
     kover(project(":kdrant-koog"))
     kover(project(":kdrant-migrate"))
+    kover(project(":kdrant-inmemory"))
 }
 
 kover {

@@ -282,7 +282,8 @@ jobs:
           # in 2.1.0.
           for artifact in kdrant-core-jvm kdrant-transport-rest-jvm kdrant-transport-grpc \
                           kdrant-spring-boot-starter kdrant-spring-ai kdrant-langchain4j \
-                          kdrant-micrometer kdrant-otel kdrant-koog kdrant-migrate-jvm; do
+                          kdrant-micrometer kdrant-otel kdrant-koog kdrant-migrate-jvm \
+                          kdrant-inmemory-jvm; do
             module="${artifact%-jvm}"
             jar="$module/build/libs/$artifact-$VERSION.jar"
             [ -f "$jar" ] || { echo "::warning::$jar not found, not recorded"; continue; }
@@ -321,7 +322,7 @@ jobs:
           BASE="https://repo1.maven.org/maven2/io/github/nacode-studios"
           pending="kdrant-bom kdrant-core kdrant-transport-rest kdrant-transport-grpc kdrant-migrate
                    kdrant-spring-boot-starter kdrant-spring-ai kdrant-langchain4j kdrant-micrometer
-                   kdrant-otel kdrant-koog"
+                   kdrant-otel kdrant-koog kdrant-inmemory"
           # 60 rounds of 30 seconds: half an hour for the slowest, not half an hour each.
           for _ in $(seq 1 60); do
             still=""
