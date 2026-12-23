@@ -10,7 +10,6 @@ permissions:
   # Build provenance: id-token signs the attestation, attestations stores it against the repository.
   id-token: write
   attestations: write
-  actions: write # to start the Docs workflow
 
 jobs:
   # The CLI is a binary per platform rather than a jar, so it is built where it runs and attached to
@@ -19,6 +18,11 @@ jobs:
   # produce the macOS one.
   cli:
     name: kdrant-cli (${{ matrix.target }})
+    # It downloads a Qdrant and runs it, and only the next job writes to the repository.
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
@@ -258,16 +262,6 @@ jobs:
           ls -la cli-artifacts build/sbom
           gh release upload "$GITHUB_REF_NAME" cli-artifacts/* build/sbom/*.cdx.json --clobber
 
-      # The site gets this version now that it can be depended on. What GITHUB_TOKEN creates starts no other
-      # workflow by itself, so this one is asked to run, on main, which is where Pages deploys from. Like the
-      # step below it cannot undo a release that has happened.
-      - name: Publish the API reference of this version
-        if: github.event_name == 'push'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh workflow run docs.yml --ref main
-
       # Linked artifacts: tell GitHub which jars this build produced and where they now live. This is
       # metadata, not a second distribution channel — nobody resolves a dependency from here. It is
       # keyed on the same digest as the attestation above, so the repository can say what it built,
@@ -364,3 +358,20 @@ jobs:
             echo "::error::these artifacts do not resolve from Maven Central at $VERSION:$pending"
             exit 1
           fi
+
+  # The site gets this version now that it can be depended on. What GITHUB_TOKEN creates starts no other
+  # workflow by itself, so this one is asked to run, on main, which is where Pages deploys from. It is a job of
+  # its own because it is the only one that needs `actions: write`. It runs even when the check on Maven Central
+  # above timed out: Docs lists the releases that exist, and publishes nothing for one that does not.
+  docs:
+    name: Publish the API reference
+    needs: publish
+    if: always() && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Start the Docs workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run docs.yml --repo "$GITHUB_REPOSITORY" --ref main
