@@ -78,7 +78,7 @@ per engine, and why the same code sends a request from iOS, Linux and Windows as
 
 ### Compared with the official client
 
-Compared with `io.qdrant:client:1.20.0`. The classpath row is written by
+Compared with `io.qdrant:client:1.21.0`. The classpath row is written by
 `./gradlew :benchmarks:updateFootprint`, which resolves both and adds up the jars, and every build fails if
 either has moved by more than 5% since.
 
@@ -86,7 +86,7 @@ either has moved by more than 5% since.
 | --- | --- | --- |
 | Wire protocol | REST/HTTP over Ktor CIO | gRPC (HTTP/2) |
 | Heavy dependencies | none, pure Kotlin (Ktor + kotlinx) | `grpc-netty-shaded` (bundled Netty), `grpc-protobuf`/`grpc-stub`, `protobuf-java`, Guava, slf4j |
-| Runtime classpath, the client included | <!-- footprint:kdrant --> 9.7 MB in 25 jars, 3.4 MB of it the Kotlin standard library and coroutines | <!-- footprint:official --> 25.8 MB in 23 jars, 10.9 MB of it shaded Netty |
+| Runtime classpath, the client included | <!-- footprint:kdrant --> 9.7 MB in 25 jars, 3.4 MB of it the Kotlin standard library and coroutines | <!-- footprint:official --> 24.6 MB in 23 jars, 10.9 MB of it shaded Netty |
 | API style | `suspend` functions and `Flow`, type-safe DSL | `ListenableFuture<T>`, protobuf builders |
 | Models | `kotlinx-serialization` data classes | generated protobuf messages |
 | GraalVM native image | a cold process answers a search in **single-digit milliseconds** from a 42 MB static binary, measured and bounded on every push | needs gRPC, Netty and protobuf native configuration you write and maintain |

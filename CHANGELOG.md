@@ -105,8 +105,13 @@ jar swap. [STABILITY.md](STABILITY.md#upgrading-from-23) has both, and the behav
 - **What Qdrant has and Kdrant does not is a list the build checks** (M88). Every operation and request
   field of the vendored OpenAPI document and proto definitions is either sent by a scenario or listed as
   left out with a reason. A listed entry that no longer exists upstream fails too.
-- **The pin is Qdrant 1.21.0, and 53 dependencies moved with it** (M86), Kotlin to 2.4.21 and Ktor to 3.6.1
-  among them. The grouped pull request had been red for one deprecated Ktor call.
+- **The pin is Qdrant 1.21.0, and the dependencies moved with it** (M86): Kotlin 2.4.20 to 2.4.21, Ktor
+  3.5.2 to 3.6.3, gRPC 1.84.0 to 1.86.0, protobuf 4.36.1 to 4.37.1, Spring Boot 4.1.1 to 4.2.1, Spring AI
+  2.0.1 to 2.1.1, langchain4j 1.20.0 to 1.25.0, Koog 1.2.0 to 1.5.0, Micrometer 1.17.1 to 1.18.1, Gradle
+  9.7.1 to 9.9.4 and ktlint-gradle 14 to 15 among them. The grouped update had been red for one deprecated
+  Ktor call.
+- **Kotlin stays at 2.4.** Kotlin 2.5 refuses to compile `macosX64` and `iosX64`, and a minor may not drop a
+  target it publishes. Dependabot no longer proposes it, so it cannot hold the other updates back.
 - **The integration suites run from a Qdrant binary** where there is no Docker (M87), through
   `KDRANT_QDRANT_HOME`. The variables that choose a server are test inputs, because a run that skipped
   everything was cached as a pass.

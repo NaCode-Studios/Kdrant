@@ -11,6 +11,14 @@ updates:
       gradle-minor-patch:
         patterns: ["*"]
         update-types: ["minor", "patch"]
+    ignore:
+      # Kotlin 2.5 refuses to compile the Intel Apple targets, and a 2.x minor may not drop a target it
+      # publishes (STABILITY.md). Inside the group it would also hold every other update back, the way one
+      # deprecated call held fifty-three of them. Lift this with the major that drops macosX64 and iosX64.
+      - dependency-name: "org.jetbrains.kotlin:*"
+        versions: [">=2.5"]
+      - dependency-name: "org.jetbrains.kotlin.*"
+        versions: [">=2.5"]
 
   # GitHub Actions used by the workflows.
   - package-ecosystem: github-actions
