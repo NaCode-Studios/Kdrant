@@ -7,7 +7,7 @@ on:
     inputs:
       qdrant:
         description: Qdrant image to benchmark against
-        default: "qdrant/qdrant:v1.19.1"
+        default: "qdrant/qdrant:v1.21.0"
         type: string
 
 permissions:

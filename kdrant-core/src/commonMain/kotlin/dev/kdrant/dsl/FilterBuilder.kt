@@ -133,6 +133,15 @@ public class ClauseBuilder {
         add(Condition.Field(key, FieldMatcher.MatchPrefix(prefix)))
     }
 
+    /**
+     * Keyword substring match: the value contains [substring] somewhere. Byte-wise and case-sensitive,
+     * like [matchPrefix], and unlike [matchText] it does not tokenize. Needs Qdrant 1.20.
+     */
+    public fun matchSubstring(key: String, substring: String) {
+        require(substring.isNotEmpty()) { "matchSubstring on '$key' needs a non-empty substring" }
+        add(Condition.Field(key, FieldMatcher.MatchSubstring(substring)))
+    }
+
     // --- Numeric range -------------------------------------------------------------------------
 
     /** Numeric range condition; provide any subset of bounds. */

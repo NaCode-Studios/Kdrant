@@ -121,6 +121,8 @@ internal object ConditionSerializer : KSerializer<Condition> {
                 put("match", buildJsonObject { put("phrase", matcher.text) })
             is FieldMatcher.MatchPrefix ->
                 put("match", buildJsonObject { put("prefix", matcher.prefix) })
+            is FieldMatcher.MatchSubstring ->
+                put("match", buildJsonObject { put("substring", matcher.substring) })
             is FieldMatcher.Range ->
                 put("range", json.encodeToJsonElement(FieldMatcher.Range.serializer(), matcher))
             is FieldMatcher.DatetimeRange ->

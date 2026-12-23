@@ -79,7 +79,7 @@ import io.ktor.http.content.TextContent
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
-import io.ktor.utils.io.readRemaining
+import io.ktor.utils.io.readBuffer
 import io.ktor.utils.io.writeFully
 import io.ktor.utils.io.writer
 import kotlinx.coroutines.CancellationException
@@ -788,7 +788,7 @@ internal class RestQdrantTransport(
                     ensureSuccess(response, collection)
                     val bytes = response.bodyAsChannel()
                     while (!bytes.isClosedForRead) {
-                        val packet = bytes.readRemaining(SNAPSHOT_CHUNK_BYTES.toLong())
+                        val packet = bytes.readBuffer(SNAPSHOT_CHUNK_BYTES.toLong())
                         while (!packet.exhausted()) {
                             send(packet.readByteArray())
                         }

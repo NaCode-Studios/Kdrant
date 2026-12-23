@@ -123,6 +123,8 @@ internal object FilterMapping {
             is FieldMatcher.MatchTextAny -> builder.match = Common.Match.newBuilder().setTextAny(matcher.text).build()
             is FieldMatcher.MatchPhrase -> builder.match = Common.Match.newBuilder().setPhrase(matcher.text).build()
             is FieldMatcher.MatchPrefix -> builder.match = Common.Match.newBuilder().setPrefix(matcher.prefix).build()
+            is FieldMatcher.MatchSubstring ->
+                builder.match = Common.Match.newBuilder().setSubstring(matcher.substring).build()
             is FieldMatcher.Range -> builder.range = rangeToProto(matcher)
             is FieldMatcher.DatetimeRange -> builder.datetimeRange = datetimeRangeToProto(matcher, condition.key)
             is FieldMatcher.ValuesCount -> builder.valuesCount = valuesCountToProto(matcher)
@@ -204,6 +206,7 @@ internal object FilterMapping {
             Common.Match.MatchValueCase.TEXT_ANY -> FieldMatcher.MatchTextAny(match.textAny)
             Common.Match.MatchValueCase.PHRASE -> FieldMatcher.MatchPhrase(match.phrase)
             Common.Match.MatchValueCase.PREFIX -> FieldMatcher.MatchPrefix(match.prefix)
+            Common.Match.MatchValueCase.SUBSTRING -> FieldMatcher.MatchSubstring(match.substring)
             Common.Match.MatchValueCase.KEYWORDS ->
                 FieldMatcher.MatchAny(match.keywords.stringsList.map(::JsonPrimitive))
             Common.Match.MatchValueCase.INTEGERS ->

@@ -72,7 +72,7 @@ jobs:
       # same server, and Testcontainers is a JVM convenience this job has no JVM for.
       - name: Start Qdrant
         env:
-          QDRANT_VERSION: "1.19.1"
+          QDRANT_VERSION: "1.21.0"
         run: |
           RELEASES="https://github.com/qdrant/qdrant/releases/download/v${QDRANT_VERSION}"
           case "$RUNNER_OS" in
