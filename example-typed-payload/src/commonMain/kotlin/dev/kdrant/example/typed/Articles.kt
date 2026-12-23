@@ -1,17 +1,15 @@
 package dev.kdrant.example.typed
 
 import dev.kdrant.QdrantClient
-import dev.kdrant.kdrantJson
 import dev.kdrant.model.Distance
-import dev.kdrant.model.WithPayload
 import dev.kdrant.payload.IndexType
 import dev.kdrant.payload.Indexed
 import dev.kdrant.payload.TypedPayload
 import dev.kdrant.payload.createPayloadIndexes
+import dev.kdrant.payloadFrom
 import dev.kdrant.searchAs
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.jsonObject
 import kotlin.time.Instant
 
 /** What a point of the collection carries. `ArticleKeys` is generated from it. */
@@ -50,7 +48,7 @@ class Articles(private val qdrant: QdrantClient, private val collection: String 
         qdrant.upsert(collection, wait = true) {
             point(id) {
                 vector(embedding)
-                payload(kdrantJson.encodeToJsonElement(Article.serializer(), article).jsonObject)
+                payload(payloadFrom(article))
             }
         }
     }
@@ -59,7 +57,6 @@ class Articles(private val qdrant: QdrantClient, private val collection: String 
     suspend fun by(name: String, country: String, customer: String, since: Instant, embedding: List<Float>) =
         qdrant.searchAs<Article>(collection) {
             query(embedding)
-            withPayload = WithPayload.All
             filter {
                 must {
                     ArticleKeys.customer eq customer

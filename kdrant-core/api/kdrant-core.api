@@ -217,6 +217,7 @@ public class dev/kdrant/KdrantException$Unauthorized : dev/kdrant/KdrantExceptio
 
 public final class dev/kdrant/PayloadAccessKt {
 	public static final fun getKdrantJson ()Lkotlinx/serialization/json/Json;
+	public static final fun getPayloadJson ()Lkotlinx/serialization/json/Json;
 }
 
 public abstract interface class dev/kdrant/QdrantClient : java/lang/AutoCloseable {

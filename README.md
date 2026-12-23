@@ -449,11 +449,15 @@ val hits: List<ScoredPoint> = qdrant.search("articles") {
 }
 ```
 
-Decode each hit's payload straight into your own type with `searchAs`, or `payloadAs` on a single hit:
+Decode each hit's payload straight into your own type with `searchAs`, or `payloadAs` on a single hit.
+`payloadFrom` goes the other way:
 
 ```kotlin
 @Serializable data class Article(val title: String, val lang: String)
 
+qdrant.upsert("articles") {
+    point(1) { vector(embedding); payload(payloadFrom(Article("Coroutines", "en"))) }
+}
 val articles: List<Hit<Article>> = qdrant.searchAs<Article>("articles") {
     query(queryVector); limit = 5
 }

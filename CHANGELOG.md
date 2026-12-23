@@ -62,6 +62,8 @@ jar swap. [STABILITY.md](STABILITY.md#upgrading-from-23) has both, and the behav
   name of `Kdrant(...)` is not a Java identifier. `example-java` runs in CI, and
   [STABILITY.md](STABILITY.md#java-interoperability) lists what does not carry over.
 - **An SBOM for every module and binary** (M75). CycloneDX, attached to each release.
+- **An object becomes a payload** with `payloadFrom(article)`, the other half of `payloadAs`. Fields that hold
+  their default value are written too, so that a filter finds them.
 
 ### Changed
 
@@ -87,6 +89,9 @@ jar swap. [STABILITY.md](STABILITY.md#upgrading-from-23) has both, and the behav
 
 ### Fixed
 
+- **`searchAs` brings back the payload it decodes.** It never asked the server for one, so every hit came
+  back with `payload = null` unless the call also set `withPayload`. The example in the README did not. An
+  explicit `withPayload` still wins.
 - **A collection created by a newer server can be read** (M85). A datatype, distance, memory tier, modifier
   or comparator this client does not know made the whole response fail to decode. It reads as `UNKNOWN`
   now, and sending `UNKNOWN` back is refused by name.
