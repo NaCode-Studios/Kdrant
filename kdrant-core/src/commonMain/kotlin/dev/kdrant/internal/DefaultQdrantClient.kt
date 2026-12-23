@@ -14,6 +14,7 @@ import dev.kdrant.dsl.UpdateAliasesBuilder
 import dev.kdrant.dsl.UpdateCollectionBuilder
 import dev.kdrant.dsl.UpsertBuilder
 import dev.kdrant.dsl.hasConditions
+import dev.kdrant.dsl.requireConditions
 import dev.kdrant.model.AliasDescription
 import dev.kdrant.model.ClusterOperation
 import dev.kdrant.model.ClusterStatus
@@ -393,7 +394,10 @@ internal class DefaultQdrantClient(
         points: List<PointVectors>,
         wait: Boolean,
         onlyIf: FilterBuilder.() -> Unit,
-    ): Unit = transport.updateVectors(name, points, wait, FilterBuilder().apply(onlyIf).build())
+    ) {
+        val condition = FilterBuilder().apply(onlyIf).build().also { it.requireConditions("onlyIf") }
+        transport.updateVectors(name, points, wait, condition)
+    }
 
     override suspend fun batchUpdate(name: String, wait: Boolean, configure: BatchUpdateBuilder.() -> Unit) {
         transport.batchUpdate(name, BatchUpdateBuilder().apply(configure).build(), wait)

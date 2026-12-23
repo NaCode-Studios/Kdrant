@@ -215,8 +215,12 @@ internal class RestQdrantTransport(
             val configuredLogger = logger
             install(Logging) {
                 this.level = level
-                configuredLogger?.let { this.logger = it }
-                // Never let a credential reach the logs, even at HEADERS/ALL level.
+                // Never let a credential reach the logs, even at HEADERS/ALL level. A snapshot recovery
+                // carries one in its body.
+                val destination = configuredLogger ?: this.logger
+                this.logger = object : Logger {
+                    override fun log(message: String) = destination.log(BODY_API_KEY.replace(message, "$1\"***\""))
+                }
                 sanitizeHeader { header ->
                     header.equals(API_KEY_HEADER, ignoreCase = true) ||
                         header.equals(HttpHeaders.Authorization, ignoreCase = true)
@@ -1064,6 +1068,8 @@ internal class RestQdrantTransport(
                 throw KdrantException.Transport("Failed to reach Qdrant at ${config.host}:${config.port}", e)
             } catch (e: KdrantException) {
                 throw e
+            } catch (e: UnusableNameException) {
+                throw e
             } catch (e: Throwable) {
                 // A refused certificate is not an IOException on every platform: the JVM raises
                 // CertPathValidatorException and CertificateException, which used to escape this seam
@@ -1195,6 +1201,9 @@ internal class RestQdrantTransport(
     private fun encode(name: String): String = encodePathSegment(name)
 }
 
+/** An `api_key` field in a logged JSON body, with its value. */
+private val BODY_API_KEY = Regex("""("api_key"\s*:\s*)"(?:[^"\\]|\\.)*"""")
+
 /**
  * Percent-encodes one path segment per RFC 3986: the unreserved set survives, everything else
  * becomes the percent-encoded UTF-8 bytes.
@@ -1202,9 +1211,13 @@ internal class RestQdrantTransport(
  * `java.net.URLEncoder` used to do this and did it slightly wrong — it is form encoding, which is
  * why the call site had to rewrite `+` back to `%20` — and it is JVM-only, which is the reason it
  * had to go. A collection named `my docs` is still addressed as `my%20docs`.
+ *
+ * `.` and `..` are refused, because no encoding makes them safe. A proxy that tidies up paths turns the
+ * deletion of the index `..` into the deletion of the collection that holds it.
  */
-internal fun encodePathSegment(segment: String): String =
-    buildString(segment.length) {
+internal fun encodePathSegment(segment: String): String {
+    if (segment == "." || segment == "..") throw UnusableNameException(segment)
+    return buildString(segment.length) {
         for (byte in segment.encodeToByteArray()) {
             val value = byte.toInt() and 0xFF
             if (isUnreserved(value)) {
@@ -1216,6 +1229,11 @@ internal fun encodePathSegment(segment: String): String =
             }
         }
     }
+}
+
+/** The caller's mistake and not a failure to reach the server, so it passes the seam as it is. */
+private class UnusableNameException(name: String) :
+    IllegalArgumentException("'$name' cannot be a name: in a URL it means another path")
 
 /** `A-Z`, `a-z`, `0-9`, `-`, `.`, `_`, `~` — the characters RFC 3986 says never need encoding. */
 private fun isUnreserved(byte: Int): Boolean =

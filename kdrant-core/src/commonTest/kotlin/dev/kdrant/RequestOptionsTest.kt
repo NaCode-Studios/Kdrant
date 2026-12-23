@@ -1,9 +1,13 @@
 package dev.kdrant
 
+import dev.kdrant.dsl.filter
+import dev.kdrant.model.Filter
+import dev.kdrant.model.PointsUpdateOperation
 import dev.kdrant.model.ReadConsistency
 import dev.kdrant.model.RequestOptions
 import dev.kdrant.model.ShardKey
 import dev.kdrant.model.ShardKeySelector
+import dev.kdrant.model.UpsertCondition
 import dev.kdrant.model.WriteOrdering
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,5 +41,12 @@ class RequestOptionsTest {
         assertFailsWith<IllegalArgumentException> { RequestOptions(timeout = 0.seconds) }
         assertFailsWith<IllegalArgumentException> { ReadConsistency.Factor(0) }
         assertFailsWith<IllegalArgumentException> { ShardKeySelector.of() }
+    }
+
+    @Test
+    fun aConditionThatSaysNothingDoesNotTurnIntoAnUnconditionalWrite() {
+        assertFailsWith<IllegalArgumentException> { UpsertCondition(filter = Filter()) }
+        assertFailsWith<IllegalArgumentException> { PointsUpdateOperation.UpdateVectors(emptyList(), onlyIf = Filter()) }
+        UpsertCondition(filter = filter { must { "version" lt 7 } })
     }
 }

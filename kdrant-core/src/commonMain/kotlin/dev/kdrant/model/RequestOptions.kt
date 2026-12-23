@@ -1,5 +1,6 @@
 package dev.kdrant.model
 
+import dev.kdrant.dsl.requireConditions
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -129,7 +130,11 @@ public data class UpsertCondition(
      * that do not exist yet are inserted either way, unless [mode] says not to.
      */
     public val filter: Filter? = null,
-)
+) {
+    init {
+        filter?.requireConditions("the filter of a conditional upsert")
+    }
+}
 
 /** What an upsert may do with each point. */
 public enum class UpdateMode {

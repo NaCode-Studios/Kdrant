@@ -1,5 +1,7 @@
 package dev.kdrant.model
 
+import dev.kdrant.dsl.requireConditions
+
 /**
  * One step of a [batchUpdate][dev.kdrant.QdrantClient.batchUpdate]: a point, vector or payload change
  * that Qdrant applies as part of a single ordered request.
@@ -45,7 +47,11 @@ public sealed interface PointsUpdateOperation {
     public data class UpdateVectors(
         public val points: List<PointVectors>,
         public val onlyIf: Filter? = null,
-    ) : PointsUpdateOperation
+    ) : PointsUpdateOperation {
+        init {
+            onlyIf?.requireConditions("onlyIf")
+        }
+    }
 
     /** Delete the named [vectors] from the selected points. */
     public data class DeleteVectors(

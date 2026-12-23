@@ -20,6 +20,10 @@ public fun filter(configure: FilterBuilder.() -> Unit): Filter =
 internal fun Filter.hasConditions(): Boolean =
     !must.isNullOrEmpty() || !should.isNullOrEmpty() || !mustNot.isNullOrEmpty() || minShould != null
 
+/** Refuses an empty filter where one decides which points a write may change: it would let through them all. */
+internal fun Filter.requireConditions(what: String): Unit =
+    require(hasConditions()) { "$what requires at least one condition; an empty filter would match every point" }
+
 /** DSL for a [Filter]'s four clauses: [must], [should], [mustNot], [minShould]. */
 @KdrantDsl
 public class FilterBuilder {
