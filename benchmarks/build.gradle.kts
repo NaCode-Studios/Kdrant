@@ -1,3 +1,5 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
 import java.util.Locale
 import kotlin.math.abs
 
@@ -126,10 +128,113 @@ val verifyFootprint by tasks.registering {
 }
 tasks.named("check") { dependsOn(verifyFootprint) }
 
+// Short on purpose: the workflow repeats the harness on ten machines and takes the median, and a second minute
+// on the same machine says less than the same minute on another.
 jmh {
-    warmupIterations.set(3)
+    warmupIterations.set(2)
     iterations.set(5)
+    warmup.set("5s")
+    timeOnIteration.set("5s")
     fork.set(1)
+    resultFormat.set("JSON")
+    providers.gradleProperty("jmh.includes").orNull?.let { includes.set(it.split(",")) }
+}
+
+/** The p50 of every benchmark, one value per machine, from the result files under a directory. */
+fun p50PerMachine(results: File): Map<String, List<Double>> =
+    results.walkTopDown().filter { it.name == "results.json" }.sorted()
+        .flatMap { (JsonSlurper().parse(it) as List<*>).filterIsInstance<Map<*, *>>() }
+        .groupBy(
+            { (it["benchmark"] as String).removePrefix("dev.kdrant.benchmark.") },
+            { ((it["primaryMetric"] as Map<*, *>)["scorePercentiles"] as Map<*, *>)["50.0"].toString().toDouble() },
+        ).toSortedMap()
+
+fun median(values: List<Double>): Double =
+    values.sorted().let { (it[(it.size - 1) / 2] + it[it.size / 2]) / 2 }
+
+/**
+ * How far apart two runs of the same code can land, from the machines of one run: every way of splitting them
+ * into two halves is two runs that differ by nothing but the machines, and the band is the widest gap between
+ * the medians of any such pair. A run has twice the machines a half has, so it errs towards staying quiet.
+ */
+fun bandOf(values: List<Double>): Double {
+    val half = values.size / 2
+    fun splits(from: Int, taken: List<Int>): Sequence<List<Int>> = sequence {
+        if (taken.size == half) yield(taken)
+        else for (next in from until values.size) yieldAll(splits(next + 1, taken + next))
+    }
+    return splits(0, emptyList()).maxOf { chosen ->
+        val one = median(chosen.map(values::get))
+        val other = median(values.indices.filterNot(chosen::contains).map(values::get))
+        maxOf(one, other) / minOf(one, other) - 1
+    }
+}
+
+tasks.register("compareBenchmarks") {
+    description = "Compares the JMH results under -Pjmh.results with benchmarks/baseline.json, and reports what moved."
+    group = "verification"
+    val results = providers.gradleProperty("jmh.results").map { rootProject.file(it) }
+    val described = listOf("run", "commit", "qdrant").associateWith { providers.gradleProperty("jmh.$it") }
+    val baselineFile = layout.projectDirectory.file("baseline.json").asFile
+    val reports = layout.buildDirectory.dir("reports/benchmarks")
+    doLast {
+        val measured = p50PerMachine(results.get())
+        require(measured.isNotEmpty()) { "no results.json under ${results.get()}" }
+        val machines = measured.values.maxOf { it.size }
+        require(machines >= 4 && measured.values.all { it.size == machines }) {
+            "a comparison takes the same benchmarks from at least four machines, and these gave " +
+                measured.mapValues { it.value.size }
+        }
+
+        // What `acceptBaseline` would be if it were a task: the file, ready to be committed, naming its run.
+        val candidate = described.mapValues { it.value.orNull } + mapOf(
+            "machines" to machines,
+            "p50" to measured.mapValues { (_, values) ->
+                mapOf("ms" to median(values), "band" to bandOf(values), "perMachine" to values)
+            },
+        )
+        val out = reports.get().asFile.apply { mkdirs() }
+        out.resolve("baseline.json").writeText(JsonOutput.prettyPrint(JsonOutput.toJson(candidate)) + "\n")
+
+        val baseline = baselineFile.takeIf { it.exists() }?.let { JsonSlurper().parse(it) as Map<*, *> }
+        val before = (baseline?.get("p50") as? Map<*, *>).orEmpty()
+        val milliseconds = { value: Double -> "%.2f ms".format(Locale.ROOT, value) }
+        val percent = { value: Double -> "%+.1f%%".format(Locale.ROOT, value * 100) }
+        val moved = mutableListOf<String>()
+        val report = buildString {
+            appendLine("| p50 | Baseline | This run | Change | Band | |")
+            appendLine("| --- | --- | --- | --- | --- | --- |")
+            (measured.keys + before.keys.map { it as String }).toSortedSet().forEach { name ->
+                val old = before[name] as? Map<*, *>
+                val now = measured[name]?.let(::median)
+                if (old == null || now == null) {
+                    appendLine("| `$name` | | ${now?.let(milliseconds) ?: ""} | | | ${if (old == null) "new" else "gone"} |")
+                    return@forEach
+                }
+                val was = old["ms"].toString().toDouble()
+                val band = maxOf(old["band"].toString().toDouble(), bandOf(measured.getValue(name)))
+                val change = now / was - 1
+                val outside = maxOf(now, was) / minOf(now, was) - 1 > band
+                if (outside) moved += name
+                appendLine(
+                    "| `$name` | ${milliseconds(was)} | ${milliseconds(now)} | ${percent(change)} | " +
+                        "${percent(band).replace('+', '±')} | ${if (outside) "**moved**" else ""} |",
+                )
+            }
+            appendLine()
+            appendLine(
+                when {
+                    baseline == null -> "There is no baseline yet to compare with."
+                    moved.isEmpty() -> "Nothing moved out of its band, against ${baseline["run"]}."
+                    else ->
+                        "${moved.size} moved out of the band, against ${baseline["run"]}. Where the rows of the " +
+                            "official client moved with the others, it was the machines or Qdrant and not Kdrant."
+                },
+            )
+        }
+        out.resolve("comparison.md").writeText(report)
+        println(report)
+    }
 }
 
 // Recall is a share and not a time, so it is a program rather than a JMH benchmark.

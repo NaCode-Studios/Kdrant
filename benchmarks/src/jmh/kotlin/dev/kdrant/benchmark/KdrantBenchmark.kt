@@ -25,7 +25,7 @@ import kotlin.random.Random
  * `./gradlew :benchmarks:jmh`. `SampleTime` mode reports the p50/p90/p99 latency distribution.
  */
 @State(Scope.Benchmark)
-@BenchmarkMode(Mode.AverageTime, Mode.SampleTime)
+@BenchmarkMode(Mode.SampleTime)
 @OutputTimeUnit(TimeUnit.MILLISECONDS)
 open class KdrantBenchmark {
 
