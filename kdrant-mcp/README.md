@@ -39,13 +39,14 @@ As an MCP server entry, which is how an agent will actually start it:
 
 ## What it exposes, and what it does not
 
-Six tools are on by default, and all six only read:
+Seven tools are on by default, and all seven only read:
 
 | Tool | |
 | --- | --- |
 | `list_collections` | Names, point counts and status. |
-| `describe_collection` | Vector configuration, shards, and which payload fields are indexed. |
+| `describe_collection` | Vector sizes and distances, shards, which payload fields are indexed, and which of them `search_text` can rank. |
 | `search_points` | Nearest-neighbour search with a dense vector. |
+| `search_text` | Keyword search over one text field, ranked with BM25. Needs no vector. Qdrant 1.20 and later. |
 | `scroll_points` | Points in id order, optionally filtered by an exact payload match. |
 | `retrieve_points` | Points by id. |
 | `count_points` | A count, optionally filtered. |
@@ -58,6 +59,20 @@ guessing; the instructions it receives at startup say the server is read-only.
 
 There is no tool that creates or drops a collection. A model that can create collections can fill a disk,
 and the operations that change what a deployment *is* belong to `kdrant-cli`, where a person is typing.
+
+## Searching without a vector
+
+A model holds words and not embeddings, so for most agents `search_points` needs a second service to turn
+one into the other. `search_text` does not. Qdrant scores the field itself, once its text index has been
+created with scoring:
+
+```bash
+curl -X PUT http://localhost:6333/collections/docs/index -H 'content-type: application/json' \
+  -d '{"field_name":"body","field_schema":{"type":"text","scoring":{"type":"bm25"}}}'
+```
+
+It finds the words that were typed. It does not find what means the same in other words, and that is what
+the vectors are for.
 
 ## Two things worth knowing
 
@@ -74,7 +89,7 @@ piece of ordering worth spending words on.
 ## How it is tested
 
 [`prove-mcp.sh`](../.github/scripts/prove-mcp.sh) speaks MCP to the binary over stdio against a real
-Qdrant: it initializes, lists the tools, describes a collection, completes a search and checks the top hit,
+Qdrant: it initializes, lists the tools, describes a collection, completes a search by vector and one by words and checks the top hit of each,
 confirms a write is refused on a read-only server and offered with `--allow-writes`, and asserts that every
 line on stdout is JSON-RPC. It runs on every push and again at every release, for each platform the release
 attaches a binary for.

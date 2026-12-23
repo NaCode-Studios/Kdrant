@@ -45,3 +45,11 @@ jmh {
     iterations.set(5)
     fork.set(1)
 }
+
+// Recall is a share and not a time, so it is a program rather than a JMH benchmark.
+tasks.register<JavaExec>("recallStudy") {
+    description = "Prints recall@10 for a set of index settings against the Qdrant at QDRANT_HOST:QDRANT_PORT."
+    group = "verification"
+    classpath = sourceSets["jmh"].runtimeClasspath
+    mainClass = "dev.kdrant.benchmark.RecallStudyKt"
+}

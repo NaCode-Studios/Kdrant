@@ -24,10 +24,13 @@ curl -fsS -X PUT http://127.0.0.1:6333/collections/mcp-demo \
   -d '{"vectors":{"size":4,"distance":"Dot"}}' > /dev/null
 curl -fsS -X PUT "http://127.0.0.1:6333/collections/mcp-demo/points?wait=true" \
   -H 'content-type: application/json' \
-  -d '{"points":[{"id":1,"vector":[1,0,0,0],"payload":{"lang":"en"}},
-                 {"id":2,"vector":[0,1,0,0],"payload":{"lang":"it"}}]}' > /dev/null
+  -d '{"points":[{"id":1,"vector":[1,0,0,0],"payload":{"lang":"en","body":"the pool was exhausted"}},
+                 {"id":2,"vector":[0,1,0,0],"payload":{"lang":"it","body":"connection reset, then connection reset again"}}]}' > /dev/null
+curl -fsS -X PUT "http://127.0.0.1:6333/collections/mcp-demo/index?wait=true" \
+  -H 'content-type: application/json' \
+  -d '{"field_name":"body","field_schema":{"type":"text","scoring":{"type":"bm25"}}}' > /dev/null
 
-# One session for the whole conversation: initialize, then the notification, then three calls. A fresh
+# One session for the whole conversation: initialize, then the notification, then the calls. A fresh
 # process per request would not be MCP, and the tool list is per session.
 run_session() {
   {
@@ -37,12 +40,13 @@ run_session() {
       '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
       '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"describe_collection","arguments":{"collection":"mcp-demo"}}}' \
       '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"search_points","arguments":{"collection":"mcp-demo","vector":[0.9,0.1,0,0],"limit":1}}}' \
-      '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"upsert_points","arguments":{"collection":"mcp-demo","points":[]}}}'
+      '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"upsert_points","arguments":{"collection":"mcp-demo","points":[]}}}' \
+      '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"search_text","arguments":{"collection":"mcp-demo","field":"body","text":"connection reset"}}}'
     sleep 6
   } | "$BINARY" "$@" 2>"$OUT/mcp-stderr.txt"
 }
 
-echo "== a read-only session: initialize, list, describe, search, and a refused write =="
+echo "== a read-only session: initialize, list, describe, two searches, and a refused write =="
 run_session > "$OUT/mcp-stdout.txt"
 
 python3 - "$OUT/mcp-stdout.txt" <<'PY'
@@ -77,7 +81,7 @@ print("  protocol:", initialize["protocolVersion"], "| server:", initialize["ser
 
 tools = [t["name"] for t in need(2, "tools/list")["tools"]]
 print("  tools:", ", ".join(tools))
-for expected in ("list_collections", "describe_collection", "search_points", "scroll_points",
+for expected in ("list_collections", "describe_collection", "search_points", "search_text", "scroll_points",
                  "retrieve_points", "count_points"):
     if expected not in tools:
         sys.exit(f"::error::tools/list is missing {expected}: {tools}")
@@ -88,7 +92,13 @@ for forbidden in ("upsert_points", "delete_points"):
 describe = need(3, "describe_collection")
 if describe.get("isError"):
     sys.exit(f"::error::describe_collection failed: {describe['content']}")
-print("  describe_collection:", json.dumps(describe.get("structuredContent", {}))[:120])
+described = describe.get("structuredContent", {})
+print("  describe_collection:", json.dumps(described))
+# What the tool's own description promises a model before it searches.
+if described.get("vectors", {}).get("", {}).get("size") != 4:
+    sys.exit(f"::error::describe_collection does not say how wide the vectors are: {described}")
+if described.get("text_search_fields") != ["body"]:
+    sys.exit(f"::error::describe_collection does not list the field search_text can rank: {described}")
 
 search = need(4, "search_points")
 if search.get("isError"):
@@ -99,6 +109,14 @@ if not hits:
 if str(hits[0]["id"]) != "1":
     sys.exit(f"::error::the point aligned with the query did not rank first: {hits}")
 print("  search_points: top hit", hits[0]["id"], "score", hits[0]["score"])
+
+by_text = need(6, "search_text")
+if by_text.get("isError"):
+    sys.exit(f"::error::search_text failed: {by_text['content']}")
+text_hits = json.loads(by_text["content"][0]["text"])
+if not text_hits or str(text_hits[0]["id"]) != "2":
+    sys.exit(f"::error::the point about the words did not rank first: {text_hits}")
+print("  search_text: top hit", text_hits[0]["id"], "score", text_hits[0]["score"])
 
 # A read-only server does not register the write tools, so the SDK rejects the name before any handler
 # runs and the answer is a JSON-RPC error rather than an isError result. Either is a refusal; what must

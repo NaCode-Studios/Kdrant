@@ -1,7 +1,13 @@
 package dev.kdrant.mcp
 
 import dev.kdrant.QdrantClient
+import dev.kdrant.model.PayloadIndexInfo
+import dev.kdrant.model.PayloadIndexParams
 import dev.kdrant.model.PointId
+import dev.kdrant.model.ScoredPoint
+import dev.kdrant.model.TextScoring
+import dev.kdrant.model.VectorParams
+import dev.kdrant.model.VectorsConfig
 import dev.kdrant.model.WithPayload
 import io.modelcontextprotocol.kotlin.sdk.types.CallToolResult
 import io.modelcontextprotocol.kotlin.sdk.types.TextContent
@@ -12,6 +18,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.double
@@ -19,6 +26,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 /**
@@ -108,8 +116,8 @@ internal object Tools {
         ToolDefinition(
             name = "describe_collection",
             description = "The vector configuration, shard layout and payload indexes of one collection. " +
-                "Worth calling before search_points, because it names the vector sizes and the indexed " +
-                "payload fields a filter can use.",
+                "Worth calling before search_points or search_text, because it names the vector sizes, the " +
+                "indexed payload fields a filter can use and the fields search_text can rank.",
             schema = objectSchema("collection" to string("The collection name."), required = listOf("collection")),
         ) { client, arguments ->
             val info = client.getCollection(arguments.text("collection"))
@@ -117,8 +125,18 @@ internal object Tools {
                 put("status", info.status.name.lowercase())
                 put("points", info.pointsCount)
                 put("shards", info.config?.params?.shardNumber)
+                putJsonObject("vectors") {
+                    when (val vectors = info.config?.params?.vectors) {
+                        is VectorsConfig.Single -> put("", vectors.params.toJson())
+                        is VectorsConfig.Named -> vectors.vectors.forEach { (name, params) -> put(name, params.toJson()) }
+                        null -> Unit
+                    }
+                }
                 putJsonObject("payload_indexes") {
                     info.payloadSchema.forEach { (field, schema) -> put(field, schema.dataType) }
+                }
+                putJsonArray("text_search_fields") {
+                    info.payloadSchema.filterValues { it.scoresText() }.keys.forEach { add(it) }
                 }
             }
         },
@@ -139,17 +157,27 @@ internal object Tools {
                 limit = arguments.int("limit") ?: DEFAULT_LIMIT
                 withPayload = if (arguments.bool("with_payload") != false) WithPayload.All else WithPayload.None
             }
-            buildJsonArray {
-                hits.forEach { hit ->
-                    add(
-                        buildJsonObject {
-                            put("id", hit.id.toJson())
-                            put("score", hit.score)
-                            hit.payload?.let { put("payload", it) }
-                        },
-                    )
-                }
-            }
+            hits.toJson()
+        },
+        ToolDefinition(
+            name = "search_text",
+            description = "Keyword search: ranks points by how much one text field says about the words, with " +
+                "BM25 and no vector. Works on the fields describe_collection lists under text_search_fields. " +
+                "Use search_points instead when there is a vector and meaning matters more than wording.",
+            schema = objectSchema(
+                "collection" to string("The collection to search."),
+                "field" to string("The payload field to search, one of text_search_fields."),
+                "text" to string("The words to look for."),
+                "limit" to integer("How many hits to return. Defaults to 10."),
+                "with_payload" to boolean("Return each hit's payload. Defaults to true."),
+                required = listOf("collection", "field", "text"),
+            ),
+        ) { client, arguments ->
+            client.search(arguments.text("collection")) {
+                queryText(arguments.text("text"), arguments.text("field"))
+                limit = arguments.int("limit") ?: DEFAULT_LIMIT
+                withPayload = if (arguments.bool("with_payload") != false) WithPayload.All else WithPayload.None
+            }.toJson()
         },
         ToolDefinition(
             name = "scroll_points",
@@ -265,6 +293,26 @@ internal object Tools {
     )
 
     // --- Results ----------------------------------------------------------------------------------
+
+    private fun List<ScoredPoint>.toJson(): JsonArray = buildJsonArray {
+        forEach { hit ->
+            add(
+                buildJsonObject {
+                    put("id", hit.id.toJson())
+                    put("score", hit.score)
+                    hit.payload?.let { put("payload", it) }
+                },
+            )
+        }
+    }
+
+    private fun VectorParams.toJson(): JsonObject = buildJsonObject {
+        put("size", size)
+        put("distance", distance.name.lowercase())
+    }
+
+    private fun PayloadIndexInfo.scoresText(): Boolean =
+        (params as? PayloadIndexParams.Text)?.scoring?.let { it != TextScoring.UNKNOWN } == true
 
     /**
      * Both halves of the result, every time.

@@ -7,6 +7,7 @@ import dev.kdrant.migrate.MigrationVerification
 import dev.kdrant.migrate.migrateCollection
 import dev.kdrant.model.CollectionParams
 import dev.kdrant.model.Distance
+import dev.kdrant.model.PointId
 import dev.kdrant.model.VectorParams
 import dev.kdrant.model.VectorsConfig
 import dev.kdrant.model.WithPayload
@@ -18,8 +19,9 @@ import kotlinx.coroutines.flow.toList
  * What the tool does, one function per subcommand.
  *
  * The scope is the operations that are **not** requests: the things somebody does with a terminal open
- * next to a Qdrant that is misbehaving. Querying is not among them — Qdrant's own dashboard is better
- * at it and is already running next to the server.
+ * next to a Qdrant that is misbehaving. Searching by vector is not among them, because nobody types a
+ * vector and Qdrant's own dashboard is already running next to the server. Searching by words is, since
+ * Qdrant 1.20 scores a text field without a model.
  */
 internal object Commands {
 
@@ -46,8 +48,22 @@ internal object Commands {
             withPayload = WithPayload.All
         }.take(limit).toList()
 
-        records.forEach { record -> out("${record.id}\t${record.payload ?: "{}"}") }
+        records.forEach { record -> out("${record.id.text()}\t${record.payload ?: "{}"}") }
         out("— ${records.size} point(s)")
+    }
+
+    /** BM25 over one text field, best match first. The field's index has to have been created with scoring. */
+    suspend fun search(client: QdrantClient, arguments: Arguments, out: (String) -> Unit) {
+        val collection = arguments.require(1, "a collection name: kdrant search <collection> --field F --text WORDS")
+        val field = arguments.option("field") ?: fail("--field is required: the payload field to search")
+        val text = arguments.option("text") ?: fail("--text is required: the words to look for")
+        val hits = client.search(collection) {
+            queryText(text, field)
+            limit = arguments.intOption("limit") ?: DEFAULT_SEARCH_LIMIT
+            withPayload = WithPayload.All
+        }
+        hits.forEach { hit -> out("${hit.id.text()}\t${hit.score}\t${hit.payload ?: "{}"}") }
+        out("${hits.size} hit(s)")
     }
 
     /**
@@ -132,13 +148,15 @@ internal object Commands {
         return if (ready) 0 else 1
     }
 
+    /** The id as Qdrant takes it back, where `toString` gives the data class. */
+    private fun PointId.text(): String = when (this) {
+        is PointId.Num -> value.toString()
+        is PointId.Uuid -> value
+    }
+
     private fun verdict(value: Boolean): String = if (value) "ok" else "no"
 
-    /**
-     * Create, describe and delete. Deliberately not a query tool: Qdrant's dashboard is better at that
-     * and is already running next to the server, and `kdrant search` would be the first step to a worse
-     * copy of something that exists.
-     */
+    /** Create, describe and delete. */
     suspend fun collection(client: QdrantClient, arguments: Arguments, out: (String) -> Unit) {
         when (val action = arguments.require(1, "an action: create, describe or delete")) {
             "create" -> {
@@ -342,6 +360,7 @@ internal object Commands {
     }
 
     private const val DEFAULT_SCROLL_LIMIT = 20
+    private const val DEFAULT_SEARCH_LIMIT = 10
     private const val DEFAULT_PAGE_SIZE = 64
     private const val DEFAULT_MIGRATE_BATCH = 256
     private const val DEFAULT_RECALL = 0.99
@@ -356,6 +375,10 @@ internal object Commands {
           kdrant collection describe <name>
           kdrant collection delete <name> --yes
           kdrant scroll <collection> [--limit N]
+          kdrant search <collection> --field F --text WORDS [--limit N]
+          kdrant check-filter <collection> '<filter as JSON>' | --file FILE
+          kdrant recall <collection> [--sample N | --queries FILE] [--k N] [--ef N]
+                                     [--using VECTOR] [--min R]
           kdrant snapshot create <collection> [--shard N]
           kdrant snapshot list <collection> [--shard N]
           kdrant snapshot download <collection> <snapshot> [--shard N] [--out FILE]
@@ -375,6 +398,18 @@ internal object Commands {
 
         health exits 0 when the node is ready and 1 otherwise, so it works in a script. A node that is
         alive and not ready is starting, recovering or waiting on consensus, and it says so.
+
+        search ranks the points whose text says most about the words, with BM25 and no model. The field
+        needs a text index created with scoring, and Qdrant 1.20 or later.
+
+        check-filter takes a filter in the JSON Qdrant's own API uses and names every condition no
+        payload index can answer. It exits 1 when there is one. Qdrant would answer such a filter
+        correctly, by reading every point.
+
+        recall runs each query twice, through the index and with an exact scan, and says how much of the
+        true top k the index found. It searches by --sample stored points picked at random, 100 unless
+        told otherwise, or by the vectors of --queries, a file holding a JSON array of arrays. With --min
+        it exits 1 below that recall. The exact half reads the whole collection once per query.
 
         --shard scopes a snapshot action to one shard, which is how a snapshot of a sharded collection
         is taken and recovered. storage-snapshot is the whole node, which is what a full restore uses.

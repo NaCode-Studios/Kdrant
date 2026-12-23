@@ -118,6 +118,43 @@ usual assumption that a filter costs something. Restricting to one tenant of 400
 than ranking 20 000, and Qdrant's filtered search uses the payload index rather than scanning and
 discarding. A filter over a key with no index would be the other way round.
 
+## Recall: what an index setting costs in answers
+
+Recall@10 is the share of the true ten nearest points that the index found. Every row is the same 20 000
+points of 384 dimensions and the same 200 queries, on Qdrant `v1.21.0`. The run is
+`./gradlew :benchmarks:recallStudy` with the seed in
+[`RecallStudy.kt`](src/jmh/kotlin/dev/kdrant/benchmark/RecallStudy.kt), last made on 2026-12-23.
+
+| Index | Search | recall@10 | worst query |
+| --- | --- | --- | --- |
+| `m = 16`, the default | `hnswEf = 16` | 99.4% | 90.0% |
+| `m = 16`, the default | as it comes | 100.0% | 100.0% |
+| `m = 4` | `hnswEf = 16` | 92.8% | 0.0% |
+| `m = 4` | as it comes | 99.7% | 90.0% |
+| `m = 16`, scalar quantization | as it comes | 96.9% | 80.0% |
+| `m = 16`, scalar quantization | `rescore = true, oversampling = 2.0` | 100.0% | 100.0% |
+| `m = 16`, 4-bit turbo quantization | as it comes | 94.3% | 80.0% |
+| `m = 16`, 4-bit turbo quantization | `rescore = true, oversampling = 2.0` | 100.0% | 100.0% |
+| `m = 16`, binary quantization | as it comes | 63.4% | 30.0% |
+| `m = 16`, binary quantization | `rescore = true, oversampling = 2.0` | 86.9% | 60.0% |
+| `m = 16`, binary quantization | `rescore = true, oversampling = 4.0` | 98.3% | 80.0% |
+
+Quantization costs answers until the search oversamples, and `rescore` without `oversampling` changes
+nothing here: it puts the ten hits already chosen in a better order and cannot bring in an eleventh. With
+twice the candidates, scalar and 4-bit turbo find everything the full vectors find. Binary needs four times
+as many and still misses some.
+
+Read the last column before the average. A graph with `m = 4` searched at `hnswEf = 16` averages 92.8%, and
+one query in that sample found none of its ten neighbours.
+
+These points are synthetic: 200 clusters in 32 dimensions, projected into 384 with noise, so that they have
+the neighbourhoods an embedding has. Your own data will give other numbers, and `kdrant recall` or
+`measureRecall` will tell you which. The collections are held to one segment each. Recall also moves between
+runs, because Qdrant builds the graph on several threads. Over four of them the first binary row went from
+63.0% to 74.3%, the second from 86.9% to 92.4% and the `m = 4`, `hnswEf = 16` row from 92.3% to 96.3%. The
+others stayed within a point. A latency would have to come from a workflow run. A recall does not depend on how fast the machine
+is, so this one came from a developer's.
+
 ## Where a publishable number comes from
 
 A latency measured on a laptop with a browser open is not a number worth quoting, so the harness also
