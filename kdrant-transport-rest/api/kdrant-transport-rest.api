@@ -1,3 +1,11 @@
+public final class dev/kdrant/transport/rest/KdrantJava {
+	public static final field INSTANCE Ldev/kdrant/transport/rest/KdrantJava;
+	public static final fun connect (Ljava/lang/String;)Ldev/kdrant/QdrantClient;
+	public static final fun connect (Ljava/lang/String;I)Ldev/kdrant/QdrantClient;
+	public static final fun connect (Ljava/lang/String;ILjava/util/function/Consumer;)Ldev/kdrant/QdrantClient;
+	public static synthetic fun connect$default (Ljava/lang/String;ILjava/util/function/Consumer;ILjava/lang/Object;)Ldev/kdrant/QdrantClient;
+}
+
 public final class dev/kdrant/transport/rest/KdrantKt {
 	public static final fun Kdrant-tL6_L-A (Ljava/lang/String;IIILio/ktor/client/plugins/logging/LogLevel;Ljava/lang/Integer;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ldev/kdrant/QdrantClient;
 	public static synthetic fun Kdrant-tL6_L-A$default (Ljava/lang/String;IIILio/ktor/client/plugins/logging/LogLevel;Ljava/lang/Integer;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ldev/kdrant/QdrantClient;

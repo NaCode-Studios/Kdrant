@@ -418,6 +418,7 @@ jobs:
         run: >
           ./gradlew :kdrant-transport-rest:jvmTest :kdrant-transport-grpc:test
           :kdrant-otel:test :kdrant-micrometer:test :kdrant-migrate:jvmTest :kdrant-inmemory:jvmTest
+          :example-java:test
           --tests "*IntegrationTest*" --no-daemon --stacktrace
 
   # M50. The blocking compatibility check is the job above, against the pinned image and `latest`. This

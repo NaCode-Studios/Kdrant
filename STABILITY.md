@@ -239,15 +239,33 @@ formula and MMR reranking, shard-scope snapshots and the Koog module are new ope
 
 ## Java interoperability
 
-Kdrant is deliberately Kotlin-coroutine-first, which is the wedge (see the [README](README.md)). The
-public API is `suspend` functions and `Flow`s, which are callable from Java but not idiomatic there.
+Kdrant is Kotlin-first: the public API is `suspend` functions and `Flow`s, and there is no
+`CompletableFuture` facade over them. Mirroring every operation into a second, future-returning API is a
+large surface to maintain for an audience Kdrant is not optimised for.
 
-There is no bundled `CompletableFuture` facade. Mirroring ~40 suspend operations into a
-blocking or future-returning Java API is a large, duplicated surface to maintain, and it is not the audience
-Kdrant optimises for. Java callers who need it should bridge with the standard tools:
+Java can still use it, through the two bridges kotlinx-coroutines ships: `future`, which turns a call into
+a `CompletableFuture`, and `runBlocking`, which waits for it. [`example-java`](example-java/) is a
+Java-only module that opens a client, creates a collection, upserts, searches and scrolls through both,
+and CI runs it against a real Qdrant. `future` was published as `kotlinx-coroutines-jdk8` for years and is
+part of `kotlinx-coroutines-core` now, so that is the one dependency to add.
 
-- `kotlinx-coroutines-jdk8`'s `future { }` to turn a `suspend` call into a `CompletableFuture`, or
-- `runBlocking { }` for a simple synchronous call.
+This is what does not carry over:
 
-A dedicated `kdrant-jdk` facade remains an **on-demand** option if there is real Java demand; it would be
-additive and would not change the Kotlin API.
+- **Anything that takes a `kotlin.time.Duration`.** Kotlin compiles such a function under a name with a
+  hyphen in it, which Java cannot write. That covers the `Kdrant(...)` factory, so `KdrantJava.connect`
+  opens the client instead. It also covers `ingest(...)`, the timeouts and the retry delays, and those have
+  no Java spelling: a project that needs other timeouts opens the client from one Kotlin function.
+- **Default arguments.** Java passes every parameter, so `upsert` is given its `wait` and `scroll` its page
+  size.
+- **`searchAs<T>` and `payloadAs<T>`.** They are inlined into the Kotlin that calls them, and Java reads
+  the payload as a `JsonObject`.
+- **Builder blocks without a return value.** A Java lambda has to return `Unit.INSTANCE`; the example
+  wraps that in one helper.
+- **`close()` without a checked exception.** It is `AutoCloseable`'s, so try-with-resources makes the
+  caller handle `Exception`.
+
+A failure arrives as the same `KdrantException`. Out of `runBlocking` it is thrown as itself, unchecked.
+Out of a future it is the cause of the `ExecutionException`.
+
+A dedicated `kdrant-jdk` facade stays an option if there is demand for one. It would be additive and would
+not change the Kotlin API.

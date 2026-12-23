@@ -118,6 +118,7 @@ apiValidation {
     ignoredProjects.add("example-rag")
     ignoredProjects.add("example-native-image")
     ignoredProjects.add("example-typed-payload")
+    ignoredProjects.add("example-java")
     ignoredProjects.add("benchmarks")
     ignoredProjects.add("kdrant-testkit")
     // A command-line tool has users, not callers: its artifacts are binaries attached to the release

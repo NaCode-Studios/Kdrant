@@ -33,5 +33,6 @@ include(
     "example-rag",
     "example-native-image",
     "example-typed-payload",
+    "example-java",
     "benchmarks",
 )
