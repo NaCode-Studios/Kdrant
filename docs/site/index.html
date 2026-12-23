@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kdrant @VERSION@: API reference</title>
+<meta name="description" content="API reference of Kdrant, a coroutine-first Kotlin client for Qdrant, for every released version.">
+<link rel="icon" href="kdrant-favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="kdrant-tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--kd-void); color: var(--kd-text); font: var(--kd-body); }
+  main { max-width: 760px; margin: 0 auto; padding: var(--kd-s6) var(--kd-s4); }
+  h1 { font: 700 34px/1.2 var(--kd-font-sans); letter-spacing: -.02em; color: var(--kd-ice); margin: var(--kd-s5) 0 var(--kd-s3); }
+  h2 { font: var(--kd-h3); color: var(--kd-ice); margin: var(--kd-s5) 0 var(--kd-s2); }
+  a { color: var(--kd-blue); text-underline-offset: 3px; }
+  a:focus-visible { outline: 2px solid var(--kd-purple); outline-offset: 3px; border-radius: 2px; }
+  pre { background: var(--kd-surface); border: 1px solid var(--kd-line); border-radius: var(--kd-r-field); padding: var(--kd-s3); overflow-x: auto; font: 400 14px/1.6 var(--kd-font-mono); color: var(--kd-ice); }
+  ul { padding: 0; list-style: none; }
+  li { padding: 10px 0; border-bottom: 1px solid var(--kd-line); }
+  .versions li { display: inline-block; border: 0; padding: 0 var(--kd-s3) 0 0; }
+  .open { display: inline-block; margin-top: var(--kd-s2); padding: 10px 18px; border-radius: var(--kd-r-field); background: var(--kd-purple); color: #fff; font-weight: 600; text-decoration: none; }
+</style>
+</head>
+<body>
+<main>
+  <img src="kdrant-lockup-dark.svg" alt="Kdrant" height="44">
+  <h1>API reference for @VERSION@</h1>
+  <p>Kdrant is a coroutine-first Kotlin client for <a href="https://qdrant.tech">Qdrant</a>. This is what every
+    public class and function takes and returns, in the version you would get from Maven Central today.</p>
+  <pre>implementation("io.github.nacode-studios:kdrant-transport-rest:@VERSION@")</pre>
+  <p><a class="open" href="latest/">Open the reference</a></p>
+
+  <h2>If you came to do something</h2>
+  <ul>
+    <li><a href="@README@#searching">Search with dense and sparse vectors together</a></li>
+    <li><a href="@README@#ingesting-more-than-fits-in-memory">Load more points than fit in memory, and pick up where a run stopped</a></li>
+    <li><a href="@README@#migrating-a-collection-to-a-new-embedding">Move a live collection to a new embedding model</a></li>
+    <li><a href="@README@#payload-indexes">Lay a collection out per tenant</a> and <a href="@README@#scoped-access">keep each to its own points</a></li>
+    <li><a href="https://github.com/NaCode-Studios/Kdrant/blob/@TAG@/docs/migrating-from-qdrant-client.md">Come over from the official Java client</a></li>
+  </ul>
+
+  <h2>Other versions</h2>
+  <ul class="versions">
+@OLDER@
+  </ul>
+  <p>Version 0.1.0 was released before there was a reference. What changed in each is in the
+    <a href="https://github.com/NaCode-Studios/Kdrant/blob/main/CHANGELOG.md">changelog</a>.</p>
+</main>
+</body>
+</html>

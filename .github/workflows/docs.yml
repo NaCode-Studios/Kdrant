@@ -1,46 +1,114 @@
 name: Docs
 
+# The API reference of every released minor, on GitHub Pages: each set is built from its own tag, so the site
+# never describes something nobody can depend on yet. release.yml starts this once a release exists; a push
+# only does when it touches the site itself.
 on:
   push:
     branches: [main]
+    paths:
+      - docs/site/**
+      - docs/brand/**
+      - .github/scripts/build-docs-site.sh
+      - .github/workflows/docs.yml
   workflow_dispatch:
 
-# Publish the Dokka API reference to GitHub Pages.
 # One-time setup: repo Settings → Pages → Source = "GitHub Actions".
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
-  docs:
+  versions:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      tags: ${{ steps.list.outputs.tags }}
     steps:
+      # Releases and not tags: a tag whose release failed is a version Maven Central may not have. The last
+      # patch of each minor, and nothing for 0.1.0, which was released before the build had Dokka.
+      - name: List the last release of each minor
+        id: list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAGS="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --exclude-drafts --exclude-pre-releases \
+            --json tagName --jq '[.[].tagName | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$") and (startswith("v0.1.") | not))]
+              | group_by(split(".")[:2]) | map(max_by(split(".")[2] | tonumber))')"
+          echo "tags=$TAGS" | tee -a "$GITHUB_OUTPUT"
+
+  reference:
+    name: Reference of ${{ matrix.tag }}
+    needs: versions
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        tag: ${{ fromJSON(needs.versions.outputs.tags) }}
+    steps:
+      # A tag does not change, so its reference is built once and kept. GitHub drops a cache nobody has read
+      # for a week, and then the tag is simply built again.
+      - name: Look for the reference already built
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: build/dokka/html
+          key: api-reference-${{ matrix.tag }}
+
       - uses: actions/checkout@v7
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          ref: ${{ matrix.tag }}
 
       - name: Set up JDK 17
+        if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/setup-java@v6
         with:
           java-version: "17"
           distribution: temurin
 
       - name: Set up Gradle
+        if: steps.cache.outputs.cache-hit != 'true'
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Generate API docs (Dokka, multi-module HTML)
-        run: ./gradlew dokkaGenerate --no-daemon --stacktrace
+      - name: Generate the reference (Dokka, multi-module HTML)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: ./gradlew dokkaGenerate --no-daemon --no-configuration-cache --stacktrace
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: reference-${{ matrix.tag }}
+          path: build/dokka/html
+          retention-days: 1
+
+  site:
+    needs: reference
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: reference-*
+          path: sets
+
+      - name: Put the versions into one site
+        run: |
+          for set in sets/reference-*; do mv "$set" "sets/${set#sets/reference-}"; done
+          bash .github/scripts/build-docs-site.sh sets site
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:
-          path: build/dokka/html
+          path: site
 
       - name: Deploy to GitHub Pages
         id: deployment

@@ -266,14 +266,36 @@ configure(
     }
 }
 
-// Aggregate the documented modules into one multi-module HTML API site (published to GitHub Pages).
-// The kdrant-bom module carries no code and is intentionally excluded.
+// Aggregate the published modules into one multi-module HTML API reference. .github/workflows/docs.yml puts
+// the one of every release on GitHub Pages. kdrant-bom carries no code, and kdrant-ksp nothing to call: its
+// annotations are in kdrant-core.
 dependencies {
     dokka(project(":kdrant-core"))
     dokka(project(":kdrant-transport-rest"))
+    dokka(project(":kdrant-transport-grpc"))
+    dokka(project(":kdrant-spring-boot-starter"))
+    dokka(project(":kdrant-spring-ai"))
+    dokka(project(":kdrant-langchain4j"))
+    dokka(project(":kdrant-koog"))
+    dokka(project(":kdrant-micrometer"))
     dokka(project(":kdrant-otel"))
     dokka(project(":kdrant-migrate"))
     dokka(project(":kdrant-inmemory"))
+}
+
+// Every declaration links to its source at the tag it was released from.
+subprojects {
+    plugins.withId("org.jetbrains.dokka") {
+        extensions.configure<org.jetbrains.dokka.gradle.DokkaExtension> {
+            dokkaSourceSets.configureEach {
+                sourceLink {
+                    localDirectory.set(rootDir)
+                    remoteUrl("https://github.com/NaCode-Studios/Kdrant/blob/v$version")
+                    remoteLineSuffix.set("#L")
+                }
+            }
+        }
+    }
 }
 
 // Coverage over the published library modules. The example and the benchmark harness are excluded:

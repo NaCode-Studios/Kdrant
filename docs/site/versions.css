@@ -1,0 +1,10 @@
+.kd-versions {
+  font: 500 13px/1.4 ui-monospace, monospace;
+  color: #EEF1F8;
+  background: #121728;
+  border: 1px solid #232B45;
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+
+.kd-versions:focus-visible { outline: 2px solid #7F52FF; outline-offset: 2px; }

@@ -10,6 +10,7 @@ permissions:
   # Build provenance: id-token signs the attestation, attestations stores it against the repository.
   id-token: write
   attestations: write
+  actions: write # to start the Docs workflow
 
 jobs:
   # The CLI is a binary per platform rather than a jar, so it is built where it runs and attached to
@@ -256,6 +257,16 @@ jobs:
         run: |
           ls -la cli-artifacts build/sbom
           gh release upload "$GITHUB_REF_NAME" cli-artifacts/* build/sbom/*.cdx.json --clobber
+
+      # The site gets this version now that it can be depended on. What GITHUB_TOKEN creates starts no other
+      # workflow by itself, so this one is asked to run, on main, which is where Pages deploys from. Like the
+      # step below it cannot undo a release that has happened.
+      - name: Publish the API reference of this version
+        if: github.event_name == 'push'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run docs.yml --ref main
 
       # Linked artifacts: tell GitHub which jars this build produced and where they now live. This is
       # metadata, not a second distribution channel — nobody resolves a dependency from here. It is

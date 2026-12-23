@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>Kdrant: page not found</title>
+<script>
+  // Before the reference had versions a page sat at the root, and links to those pages are still out there.
+  // GitHub Pages serves this file for all of them: send each to the newest release, once.
+  const root = "@BASE@", path = location.pathname.slice(root.length);
+  if (/^kdrant-[^/]+(\/|$)/.test(path)) location.replace(root + "latest/" + path + location.hash);
+</script>
+</head>
+<body>
+<p>There is no such page. The API reference starts at <a href="@BASE@">the front page</a>.</p>
+</body>
+</html>

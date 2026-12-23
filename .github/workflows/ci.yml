@@ -90,6 +90,11 @@ jobs:
         if: matrix.java == '17'
         run: ./gradlew sbom --no-daemon --stacktrace
 
+      # The same goes for the API reference, which is only published from a tag.
+      - name: Generate the API reference
+        if: matrix.java == '17'
+        run: ./gradlew dokkaGenerate --no-daemon --stacktrace
+
       - name: Coverage (Kover)
         if: matrix.java == '17'
         run: ./gradlew koverXmlReport koverHtmlReport koverVerify --no-daemon --stacktrace

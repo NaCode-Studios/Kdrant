@@ -132,6 +132,10 @@ jar swap. [STABILITY.md](STABILITY.md#upgrading-from-23) has both, and the behav
 - **The integration suites run from a Qdrant binary** where there is no Docker (M87), through
   `KDRANT_QDRANT_HOME`. The variables that choose a server are test inputs, because a run that skipped
   everything was cached as a pass.
+- **The [API reference](https://nacode-studios.github.io/Kdrant/) has versions** (M79). It described `main`,
+  so it listed functions no release had. It carries every minor since 0.2 now, each built from its tag, with
+  a selector, and a release adds its own. It covers all eleven modules with something to call, where it had
+  five, and each declaration links to its source.
 - **One issue about new Qdrant versions** (M76). The weekly check opened one per release, and five were open
   at once. It keeps a single one, with what the client contract makes of the new version and what its
   release notes ask of a client.
