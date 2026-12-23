@@ -242,6 +242,20 @@ public class SearchBuilder {
         lookupFrom = LookupLocation(collection, vector, shardKey)
     }
 
+    /** Turns this into the exact search the indexed one stands in for, keeping its filter and its vector. */
+    internal fun readExactly() {
+        check(prefetch.isNullOrEmpty()) {
+            "recall compares one search with its exact version, and a search with a prefetch has no such version"
+        }
+        params = (params ?: SearchParams()).copy(
+            exact = true,
+            indexedOnly = null,
+            quantization = QuantizationSearchParams(ignore = true),
+            acorn = null,
+            maxSparseDims = null,
+        )
+    }
+
     internal fun build(): SearchRequest {
         val q = query
         val pf = prefetch

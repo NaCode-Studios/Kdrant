@@ -367,4 +367,16 @@ public abstract class QdrantClientContract {
     @Test
     public fun `a server says which version it runs`(): Unit =
         runBlocking { suite.serverVersionIsReported() }
+
+    @Test
+    public fun `the conditions named as unindexed are the ones strict mode refuses`(): Unit =
+        runBlocking { suite.indexGapsAgreeWithStrictMode() }
+
+    @Test
+    public fun `a prefix is served by an index built for prefixes, and a substring by none`(): Unit =
+        runBlocking { suite.indexGapsOfPartialMatches() }
+
+    @Test
+    public fun `recall is measured against the exact search`(): Unit =
+        runBlocking { suite.recallAgainstExact() }
 }

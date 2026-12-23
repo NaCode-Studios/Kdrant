@@ -3,17 +3,21 @@ package dev.kdrant.testkit
 import dev.kdrant.IngestCheckpoint
 import dev.kdrant.KdrantException
 import dev.kdrant.QdrantClient
+import dev.kdrant.dsl.ClauseBuilder
 import dev.kdrant.dsl.CreateCollectionBuilder
 import dev.kdrant.dsl.UpsertBuilder
 import dev.kdrant.dsl.filter
 import dev.kdrant.dsl.payloadOf
+import dev.kdrant.indexGaps
 import dev.kdrant.ingest
+import dev.kdrant.measureRecall
 import dev.kdrant.model.CollectionStatus
 import dev.kdrant.model.CompressionRatio
 import dev.kdrant.model.DeleteSelector
 import dev.kdrant.model.Direction
 import dev.kdrant.model.Distance
 import dev.kdrant.model.FacetValue
+import dev.kdrant.model.GeoPoint
 import dev.kdrant.model.HnswConfig
 import dev.kdrant.model.IndexingAlgorithm
 import dev.kdrant.model.IndexingEffort
@@ -49,6 +53,7 @@ import dev.kdrant.model.WithLookup
 import dev.kdrant.model.WithPayload
 import dev.kdrant.model.WithVector
 import dev.kdrant.model.WriteOrdering
+import dev.kdrant.sampleQueries
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.flow
@@ -189,6 +194,11 @@ public class QdrantClientContractSuite(
         case("groups come with the point of another collection they belong to") { groupsWithLookup() },
         case("a deletion can be limited to one vector of the points a filter selects") { deleteVectorsByFilter() },
         case("a server says which version it runs") { serverVersionIsReported() },
+        case("the conditions named as unindexed are the ones strict mode refuses") { indexGapsAgreeWithStrictMode() },
+        case("a prefix is served by an index built for prefixes, and a substring by none") {
+            indexGapsOfPartialMatches()
+        },
+        case("recall is measured against the exact search") { recallAgainstExact() },
     )
 
     private fun case(name: String, run: suspend () -> Unit): Pair<String, suspend () -> Unit> = name to run
@@ -1903,6 +1913,141 @@ public class QdrantClientContractSuite(
         assertTrue("qdrant" in server.title.lowercase(), "not Qdrant: $server")
     }
 
+    // --- What a caller cannot see ------------------------------------------------------------
+
+    /**
+     * Strict mode refuses a filter no index can answer, which makes the server the judge of [indexGaps].
+     * Every kind of index meets every kind of condition, and the two have to agree on all of them: a gap
+     * reported where the server has an index is noise, and one that is missed is the slow query this
+     * exists to find.
+     */
+    public suspend fun indexGapsAgreeWithStrictMode() {
+        withIndexOfEveryKind { name ->
+            val conditions: Map<String, ClauseBuilder.(String) -> Unit> = mapOf(
+                "match a word" to { match(it, "it") },
+                "match a uuid" to { match(it, UUID) },
+                "match a number" to { match(it, 7) },
+                "match a boolean" to { match(it, true) },
+                "match any word" to { matchAny(it, "it", "en") },
+                "match any uuid" to { matchAny(it, UUID, UUID.replace('5', '6')) },
+                "match a uuid or a word" to { matchAny(it, UUID, "it") },
+                "match any number" to { matchAny(it, 1, 2) },
+                "match except words" to { matchExcept(it, "it") },
+                "match except uuids" to { matchExcept(it, UUID) },
+                "match except numbers" to { matchExcept(it, 1) },
+                "match text" to { matchText(it, "one two") },
+                "match any of a text" to { matchTextAny(it, "one two") },
+                "match a phrase" to { matchPhrase(it, "one two") },
+                "a whole range" to { range(it, gte = 1) },
+                "a fractional range" to { range(it, lt = 1.5) },
+                "a datetime range" to { datetimeRange(it, gte = "2024-01-01T00:00:00Z") },
+                "a geo radius" to { geoRadius(it, GeoPoint(lon = 9.0, lat = 45.0), 1000.0) },
+                "a geo box" to {
+                    geoBoundingBox(it, GeoPoint(lon = 8.0, lat = 46.0), GeoPoint(lon = 10.0, lat = 44.0))
+                },
+                "a geo polygon" to { geoPolygon(it, listOf(TRIANGLE[0], TRIANGLE[1], TRIANGLE[2], TRIANGLE[0])) },
+                "values count" to { valuesCount(it, gte = 1) },
+                "is empty" to { isEmpty(it) },
+                "is null" to { isNull(it) },
+                "in a nested object" to { nested("a") { must { match(it, "it") } } },
+                "in a sub-filter" to { filter { mustNot { match(it, "it") } } },
+                "by id" to { hasId(PointId.num(1)) },
+            )
+            val disagreements = INDEXED_FIELDS.keys.flatMap { field ->
+                conditions.mapNotNull { (what, condition) -> disagreement(name, "$field: $what") { condition(field) } }
+            }
+            assertEquals(emptyList(), disagreements)
+
+            // One gap of each kind, in the words a developer reads.
+            val gaps = client.indexGaps(name) {
+                must { "keyword" eq "it"; "none" eq "it"; "keyword" gte 7 }
+                should { nested("a") { must { "y" eq 1 } } }
+            }
+            assertEquals(
+                listOf("none" to null, "keyword" to "keyword", "a[].y" to null),
+                gaps.map {
+                    it.key to it.index
+                },
+            )
+            assertEquals(listOf("match", "range", "match"), gaps.map { it.condition })
+        }
+    }
+
+    /** Apart from the rest because servers before 1.19.2 have neither matcher. */
+    public suspend fun indexGapsOfPartialMatches() {
+        withIndexOfEveryKind { name ->
+            client.createPayloadIndex(name, "prefixes", wait = true) { keyword { prefixMatching = true } }
+            val disagreements = (INDEXED_FIELDS.keys + "prefixes").flatMap { field ->
+                listOfNotNull(
+                    disagreement(name, "$field: a prefix") { matchPrefix(field, "i") },
+                    disagreement(name, "$field: a substring") { matchSubstring(field, "i") },
+                )
+            }
+            assertEquals(emptyList(), disagreements)
+            assertEquals(emptyList(), client.indexGaps(name) { must { matchPrefix("prefixes", "i") } })
+        }
+    }
+
+    private suspend fun withIndexOfEveryKind(block: suspend (String) -> Unit): Unit = withCollection(
+        create = {
+            vector { size = 4; distance = Distance.COSINE }
+            strictMode = StrictModeConfig(enabled = true, unindexedFilteringRetrieve = false)
+        },
+    ) { name ->
+        INDEXED_FIELDS.forEach { (field, index) ->
+            index?.let { client.createPayloadIndex(name, field, it, wait = true) }
+        }
+        block(name)
+    }
+
+    /** What [indexGaps] and the server say of one condition, when they do not say the same thing. */
+    private suspend fun disagreement(name: String, what: String, condition: ClauseBuilder.() -> Unit): String? {
+        val gaps = client.indexGaps(name) { must(condition) }
+        val refusal = runCatching { client.count(name) { must(condition) } }.exceptionOrNull()
+        val aboutTheIndex = refusal?.message.orEmpty().let { "ndex required" in it || "Substring matching" in it }
+        if (refusal != null && !aboutTheIndex) throw refusal
+        return if (gaps.isEmpty() ==
+            (refusal == null)
+        ) {
+            null
+        } else {
+            "$what: $gaps, and the server said ${refusal?.message}"
+        }
+    }
+
+    /**
+     * Both ends of the scale, where the number is known beforehand. This collection never builds an index,
+     * so a search reads all of it either way and misses nothing. Told to look only at what is indexed, it
+     * finds nothing, and a measurement that still said 1.0 would be comparing a search with itself.
+     */
+    public suspend fun recallAgainstExact() {
+        withCollection(
+            create = {
+                vector { size = 64; distance = Distance.DOT }
+                hnswConfig = HnswConfig(fullScanThreshold = 10)
+                optimizers = OptimizersConfig(indexingThreshold = 1, maxOptimizationThreads = 0)
+            },
+        ) { name ->
+            client.upsert(name, wait = true) {
+                for (id in 1..100L) {
+                    point(id) {
+                        vector(List(64) { ((id * (it + 3)) % 11) / 10f })
+                        payload("even" to (id % 2 == 0L))
+                    }
+                }
+            }
+            val queries = client.sampleQueries(name, size = 20)
+            assertEquals(20, queries.distinct().size, "the sample repeats itself")
+
+            val whole = client.measureRecall(name, queries, k = 5, batchSize = 8) { filter { must { "even" eq true } } }
+            assertEquals(listOf(1.0, 1.0), listOf(whole.recall, whole.worst))
+            assertEquals(listOf(5, 20), listOf(whole.k, whole.queries))
+
+            val nothing = client.measureRecall(name, queries, k = 5) { params { indexedOnly = true } }
+            assertEquals(0.0, nothing.recall, "a search that reads no point cannot have found the nearest")
+        }
+    }
+
     private fun nextName(): String = "$namePrefix-${++created}"
 
     private suspend fun drop(name: String) {
@@ -1930,5 +2075,26 @@ public class QdrantClientContractSuite(
 
     private companion object {
         const val UUID = "550e8400-e29b-41d4-a716-446655440000"
+
+        val TRIANGLE =
+            listOf(GeoPoint(lon = 8.0, lat = 44.0), GeoPoint(lon = 10.0, lat = 44.0), GeoPoint(lon = 9.0, lat = 46.0))
+
+        /** One field per kind of index, named after it. `a[].x` is how an index on nested objects is written. */
+        val INDEXED_FIELDS: Map<String, PayloadIndexParams?> = mapOf(
+            "none" to null,
+            "keyword" to PayloadIndexParams.Keyword(),
+            "integer" to PayloadIndexParams.Integer(),
+            "lookups" to PayloadIndexParams.Integer(lookup = true, range = false),
+            "ranges" to PayloadIndexParams.Integer(lookup = false, range = true),
+            "float" to PayloadIndexParams.Float(),
+            "bool" to PayloadIndexParams.Bool(),
+            "datetime" to PayloadIndexParams.Datetime(),
+            "uuid" to PayloadIndexParams.Uuid(),
+            "geo" to PayloadIndexParams.Geo(),
+            "text" to PayloadIndexParams.Text(),
+            "phrases" to PayloadIndexParams.Text(phraseMatching = true),
+            "a[].x" to PayloadIndexParams.Keyword(),
+            "x" to null,
+        )
     }
 }

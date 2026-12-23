@@ -24,6 +24,7 @@ import dev.kdrant.model.FacetHit
 import dev.kdrant.model.NamedVectorConfig
 import dev.kdrant.model.OptimizationDetail
 import dev.kdrant.model.Payload
+import dev.kdrant.model.PayloadIndexParams
 import dev.kdrant.model.PayloadSchemaType
 import dev.kdrant.model.PointGroup
 import dev.kdrant.model.PointId
@@ -424,6 +425,17 @@ public interface QdrantClient : AutoCloseable {
         field: String,
         wait: Boolean = false,
         configure: PayloadIndexBuilder.() -> Unit,
+    )
+
+    /**
+     * Create a payload field index that is already described, as [IndexGap.needs] gives them and as a
+     * collection reports its own.
+     */
+    public suspend fun createPayloadIndex(
+        name: String,
+        field: String,
+        index: PayloadIndexParams,
+        wait: Boolean = false,
     )
 
     /** Delete a payload field index. */

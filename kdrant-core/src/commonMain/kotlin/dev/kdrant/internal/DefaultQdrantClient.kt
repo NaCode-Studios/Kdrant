@@ -29,6 +29,7 @@ import dev.kdrant.model.FacetHit
 import dev.kdrant.model.NamedVectorConfig
 import dev.kdrant.model.OptimizationDetail
 import dev.kdrant.model.Payload
+import dev.kdrant.model.PayloadIndexParams
 import dev.kdrant.model.PayloadSchemaType
 import dev.kdrant.model.PointGroup
 import dev.kdrant.model.PointId
@@ -354,6 +355,13 @@ internal class DefaultQdrantClient(
         wait: Boolean,
         configure: PayloadIndexBuilder.() -> Unit,
     ): Unit = transport.createPayloadIndex(name, field, PayloadIndexBuilder().apply(configure).build(), wait)
+
+    override suspend fun createPayloadIndex(
+        name: String,
+        field: String,
+        index: PayloadIndexParams,
+        wait: Boolean,
+    ): Unit = transport.createPayloadIndex(name, field, index, wait)
 
     override suspend fun deletePayloadIndex(name: String, field: String, wait: Boolean): Unit =
         transport.deletePayloadIndex(name, field, wait)

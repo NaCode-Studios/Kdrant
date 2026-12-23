@@ -732,6 +732,7 @@ abstract interface dev.kdrant/QdrantClient : kotlin/AutoCloseable { // dev.kdran
     abstract suspend fun count(kotlin/String, kotlin/Boolean = ..., kotlin/String? = ..., kotlin/Function1<dev.kdrant.dsl/FilterBuilder, kotlin/Unit>): kotlin/Long // dev.kdrant/QdrantClient.count|count(kotlin.String;kotlin.Boolean;kotlin.String?;kotlin.Function1<dev.kdrant.dsl.FilterBuilder,kotlin.Unit>){}[0]
     abstract suspend fun createCollection(kotlin/String, kotlin/Function1<dev.kdrant.dsl/CreateCollectionBuilder, kotlin/Unit>) // dev.kdrant/QdrantClient.createCollection|createCollection(kotlin.String;kotlin.Function1<dev.kdrant.dsl.CreateCollectionBuilder,kotlin.Unit>){}[0]
     abstract suspend fun createNamedVector(kotlin/String, kotlin/String, dev.kdrant.model/NamedVectorConfig, kotlin/Boolean = ...) // dev.kdrant/QdrantClient.createNamedVector|createNamedVector(kotlin.String;kotlin.String;dev.kdrant.model.NamedVectorConfig;kotlin.Boolean){}[0]
+    abstract suspend fun createPayloadIndex(kotlin/String, kotlin/String, dev.kdrant.model/PayloadIndexParams, kotlin/Boolean = ...) // dev.kdrant/QdrantClient.createPayloadIndex|createPayloadIndex(kotlin.String;kotlin.String;dev.kdrant.model.PayloadIndexParams;kotlin.Boolean){}[0]
     abstract suspend fun createPayloadIndex(kotlin/String, kotlin/String, dev.kdrant.model/PayloadSchemaType, kotlin/Boolean = ...) // dev.kdrant/QdrantClient.createPayloadIndex|createPayloadIndex(kotlin.String;kotlin.String;dev.kdrant.model.PayloadSchemaType;kotlin.Boolean){}[0]
     abstract suspend fun createPayloadIndex(kotlin/String, kotlin/String, kotlin/Boolean = ..., kotlin/Function1<dev.kdrant.dsl/PayloadIndexBuilder, kotlin/Unit>) // dev.kdrant/QdrantClient.createPayloadIndex|createPayloadIndex(kotlin.String;kotlin.String;kotlin.Boolean;kotlin.Function1<dev.kdrant.dsl.PayloadIndexBuilder,kotlin.Unit>){}[0]
     abstract suspend fun createShardKey(kotlin/String, dev.kdrant.model/ShardKey, kotlin/Int? = ..., kotlin/Int? = ..., kotlin.collections/List<kotlin/Long>? = ..., kotlin/Int? = ..., dev.kdrant.model/ReplicaState? = ...) // dev.kdrant/QdrantClient.createShardKey|createShardKey(kotlin.String;dev.kdrant.model.ShardKey;kotlin.Int?;kotlin.Int?;kotlin.collections.List<kotlin.Long>?;kotlin.Int?;dev.kdrant.model.ReplicaState?){}[0]
@@ -7171,6 +7172,28 @@ final class dev.kdrant.model/WithLookup { // dev.kdrant.model/WithLookup|null[0]
     }
 }
 
+final class dev.kdrant/IndexGap { // dev.kdrant/IndexGap|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String?, kotlin.collections/List<dev.kdrant.model/PayloadIndexParams>) // dev.kdrant/IndexGap.<init>|<init>(kotlin.String;kotlin.String;kotlin.String?;kotlin.collections.List<dev.kdrant.model.PayloadIndexParams>){}[0]
+
+    final val condition // dev.kdrant/IndexGap.condition|{}condition[0]
+        final fun <get-condition>(): kotlin/String // dev.kdrant/IndexGap.condition.<get-condition>|<get-condition>(){}[0]
+    final val index // dev.kdrant/IndexGap.index|{}index[0]
+        final fun <get-index>(): kotlin/String? // dev.kdrant/IndexGap.index.<get-index>|<get-index>(){}[0]
+    final val key // dev.kdrant/IndexGap.key|{}key[0]
+        final fun <get-key>(): kotlin/String // dev.kdrant/IndexGap.key.<get-key>|<get-key>(){}[0]
+    final val needs // dev.kdrant/IndexGap.needs|{}needs[0]
+        final fun <get-needs>(): kotlin.collections/List<dev.kdrant.model/PayloadIndexParams> // dev.kdrant/IndexGap.needs.<get-needs>|<get-needs>(){}[0]
+
+    final fun component1(): kotlin/String // dev.kdrant/IndexGap.component1|component1(){}[0]
+    final fun component2(): kotlin/String // dev.kdrant/IndexGap.component2|component2(){}[0]
+    final fun component3(): kotlin/String? // dev.kdrant/IndexGap.component3|component3(){}[0]
+    final fun component4(): kotlin.collections/List<dev.kdrant.model/PayloadIndexParams> // dev.kdrant/IndexGap.component4|component4(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String? = ..., kotlin.collections/List<dev.kdrant.model/PayloadIndexParams> = ...): dev.kdrant/IndexGap // dev.kdrant/IndexGap.copy|copy(kotlin.String;kotlin.String;kotlin.String?;kotlin.collections.List<dev.kdrant.model.PayloadIndexParams>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.kdrant/IndexGap.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.kdrant/IndexGap.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.kdrant/IndexGap.toString|toString(){}[0]
+}
+
 final class dev.kdrant/IngestCheckpoint { // dev.kdrant/IngestCheckpoint|null[0]
     constructor <init>(kotlin/Long, dev.kdrant.model/PointId? = ...) // dev.kdrant/IngestCheckpoint.<init>|<init>(kotlin.Long;dev.kdrant.model.PointId?){}[0]
 
@@ -7270,6 +7293,34 @@ final class dev.kdrant/KdrantConfigBuilder { // dev.kdrant/KdrantConfigBuilder|n
     final var useTls // dev.kdrant/KdrantConfigBuilder.useTls|{}useTls[0]
         final fun <get-useTls>(): kotlin/Boolean // dev.kdrant/KdrantConfigBuilder.useTls.<get-useTls>|<get-useTls>(){}[0]
         final fun <set-useTls>(kotlin/Boolean) // dev.kdrant/KdrantConfigBuilder.useTls.<set-useTls>|<set-useTls>(kotlin.Boolean){}[0]
+}
+
+final class dev.kdrant/RecallReport { // dev.kdrant/RecallReport|null[0]
+    constructor <init>(kotlin/Double, kotlin/Double, kotlin/Int, kotlin/Int, kotlin.time/Duration, kotlin.time/Duration) // dev.kdrant/RecallReport.<init>|<init>(kotlin.Double;kotlin.Double;kotlin.Int;kotlin.Int;kotlin.time.Duration;kotlin.time.Duration){}[0]
+
+    final val exactTime // dev.kdrant/RecallReport.exactTime|{}exactTime[0]
+        final fun <get-exactTime>(): kotlin.time/Duration // dev.kdrant/RecallReport.exactTime.<get-exactTime>|<get-exactTime>(){}[0]
+    final val indexedTime // dev.kdrant/RecallReport.indexedTime|{}indexedTime[0]
+        final fun <get-indexedTime>(): kotlin.time/Duration // dev.kdrant/RecallReport.indexedTime.<get-indexedTime>|<get-indexedTime>(){}[0]
+    final val k // dev.kdrant/RecallReport.k|{}k[0]
+        final fun <get-k>(): kotlin/Int // dev.kdrant/RecallReport.k.<get-k>|<get-k>(){}[0]
+    final val queries // dev.kdrant/RecallReport.queries|{}queries[0]
+        final fun <get-queries>(): kotlin/Int // dev.kdrant/RecallReport.queries.<get-queries>|<get-queries>(){}[0]
+    final val recall // dev.kdrant/RecallReport.recall|{}recall[0]
+        final fun <get-recall>(): kotlin/Double // dev.kdrant/RecallReport.recall.<get-recall>|<get-recall>(){}[0]
+    final val worst // dev.kdrant/RecallReport.worst|{}worst[0]
+        final fun <get-worst>(): kotlin/Double // dev.kdrant/RecallReport.worst.<get-worst>|<get-worst>(){}[0]
+
+    final fun component1(): kotlin/Double // dev.kdrant/RecallReport.component1|component1(){}[0]
+    final fun component2(): kotlin/Double // dev.kdrant/RecallReport.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // dev.kdrant/RecallReport.component3|component3(){}[0]
+    final fun component4(): kotlin/Int // dev.kdrant/RecallReport.component4|component4(){}[0]
+    final fun component5(): kotlin.time/Duration // dev.kdrant/RecallReport.component5|component5(){}[0]
+    final fun component6(): kotlin.time/Duration // dev.kdrant/RecallReport.component6|component6(){}[0]
+    final fun copy(kotlin/Double = ..., kotlin/Double = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ...): dev.kdrant/RecallReport // dev.kdrant/RecallReport.copy|copy(kotlin.Double;kotlin.Double;kotlin.Int;kotlin.Int;kotlin.time.Duration;kotlin.time.Duration){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.kdrant/RecallReport.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.kdrant/RecallReport.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.kdrant/RecallReport.toString|toString(){}[0]
 }
 
 sealed class dev.kdrant/KdrantException : kotlin/Exception { // dev.kdrant/KdrantException|null[0]
@@ -7375,8 +7426,10 @@ final val dev.kdrant.internal/KdrantJson // dev.kdrant.internal/KdrantJson|{}Kdr
 final val dev.kdrant/kdrantJson // dev.kdrant/kdrantJson|{}kdrantJson[0]
     final fun <get-kdrantJson>(): kotlinx.serialization.json/Json // dev.kdrant/kdrantJson.<get-kdrantJson>|<get-kdrantJson>(){}[0]
 
+final fun (dev.kdrant.model/CollectionInfo).dev.kdrant/indexGaps(dev.kdrant.model/Filter): kotlin.collections/List<dev.kdrant/IndexGap> // dev.kdrant/indexGaps|indexGaps@dev.kdrant.model.CollectionInfo(dev.kdrant.model.Filter){}[0]
 final fun dev.kdrant.dsl/filter(kotlin/Function1<dev.kdrant.dsl/FilterBuilder, kotlin/Unit>): dev.kdrant.model/Filter // dev.kdrant.dsl/filter|filter(kotlin.Function1<dev.kdrant.dsl.FilterBuilder,kotlin.Unit>){}[0]
 final fun dev.kdrant.dsl/payloadOf(kotlin/Array<out kotlin/Pair<kotlin/String, kotlin/Any?>>...): kotlinx.serialization.json/JsonObject // dev.kdrant.dsl/payloadOf|payloadOf(kotlin.Array<out|kotlin.Pair<kotlin.String,kotlin.Any?>>...){}[0]
+final fun dev.kdrant.model/filterFromJson(kotlin/String): dev.kdrant.model/Filter // dev.kdrant.model/filterFromJson|filterFromJson(kotlin.String){}[0]
 final fun dev.kdrant/QdrantClient(dev.kdrant.transport/QdrantTransport): dev.kdrant/QdrantClient // dev.kdrant/QdrantClient|QdrantClient(dev.kdrant.transport.QdrantTransport){}[0]
 final fun dev.kdrant/kdrantConfig(kotlin/String, kotlin/Int, kotlin/Function1<dev.kdrant/KdrantConfigBuilder, kotlin/Unit> = ...): dev.kdrant/KdrantConfig // dev.kdrant/kdrantConfig|kdrantConfig(kotlin.String;kotlin.Int;kotlin.Function1<dev.kdrant.KdrantConfigBuilder,kotlin.Unit>){}[0]
 final inline fun <#A: reified kotlin/Any?> (dev.kdrant.model/Record).dev.kdrant/payloadAs(kotlinx.serialization.json/Json = ...): #A? // dev.kdrant/payloadAs|payloadAs@dev.kdrant.model.Record(kotlinx.serialization.json.Json){0§<kotlin.Any?>}[0]
@@ -7384,6 +7437,9 @@ final inline fun <#A: reified kotlin/Any?> (dev.kdrant.model/ScoredPoint).dev.kd
 final suspend fun (dev.kdrant/QdrantClient).dev.kdrant/createCollection(kotlin/String, kotlin/Long, dev.kdrant.model/Distance = ...) // dev.kdrant/createCollection|createCollection@dev.kdrant.QdrantClient(kotlin.String;kotlin.Long;dev.kdrant.model.Distance){}[0]
 final suspend fun (dev.kdrant/QdrantClient).dev.kdrant/createCollectionIfNotExists(kotlin/String, kotlin/Function1<dev.kdrant.dsl/CreateCollectionBuilder, kotlin/Unit>): kotlin/Boolean // dev.kdrant/createCollectionIfNotExists|createCollectionIfNotExists@dev.kdrant.QdrantClient(kotlin.String;kotlin.Function1<dev.kdrant.dsl.CreateCollectionBuilder,kotlin.Unit>){}[0]
 final suspend fun (dev.kdrant/QdrantClient).dev.kdrant/getCollectionOrNull(kotlin/String): dev.kdrant.model/CollectionInfo? // dev.kdrant/getCollectionOrNull|getCollectionOrNull@dev.kdrant.QdrantClient(kotlin.String){}[0]
+final suspend fun (dev.kdrant/QdrantClient).dev.kdrant/indexGaps(kotlin/String, kotlin/Function1<dev.kdrant.dsl/FilterBuilder, kotlin/Unit>): kotlin.collections/List<dev.kdrant/IndexGap> // dev.kdrant/indexGaps|indexGaps@dev.kdrant.QdrantClient(kotlin.String;kotlin.Function1<dev.kdrant.dsl.FilterBuilder,kotlin.Unit>){}[0]
 final suspend fun (dev.kdrant/QdrantClient).dev.kdrant/ingest(kotlin/String, kotlinx.coroutines.flow/Flow<dev.kdrant.model/PointStruct>, kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin.time/Duration = ..., dev.kdrant/IngestCheckpoint? = ..., kotlin.coroutines/SuspendFunction1<dev.kdrant/IngestCheckpoint, kotlin/Unit> = ...): dev.kdrant/IngestReport // dev.kdrant/ingest|ingest@dev.kdrant.QdrantClient(kotlin.String;kotlinx.coroutines.flow.Flow<dev.kdrant.model.PointStruct>;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.time.Duration;dev.kdrant.IngestCheckpoint?;kotlin.coroutines.SuspendFunction1<dev.kdrant.IngestCheckpoint,kotlin.Unit>){}[0]
+final suspend fun (dev.kdrant/QdrantClient).dev.kdrant/measureRecall(kotlin/String, kotlin.collections/List<dev.kdrant.model/QueryInterface>, kotlin/Int = ..., kotlin/Int = ..., kotlin/Function1<dev.kdrant.dsl/SearchBuilder, kotlin/Unit> = ...): dev.kdrant/RecallReport // dev.kdrant/measureRecall|measureRecall@dev.kdrant.QdrantClient(kotlin.String;kotlin.collections.List<dev.kdrant.model.QueryInterface>;kotlin.Int;kotlin.Int;kotlin.Function1<dev.kdrant.dsl.SearchBuilder,kotlin.Unit>){}[0]
+final suspend fun (dev.kdrant/QdrantClient).dev.kdrant/sampleQueries(kotlin/String, kotlin/Int = ...): kotlin.collections/List<dev.kdrant.model/QueryInterface> // dev.kdrant/sampleQueries|sampleQueries@dev.kdrant.QdrantClient(kotlin.String;kotlin.Int){}[0]
 final suspend fun <#A: kotlin/Any?> dev.kdrant/catching(kotlin.coroutines/SuspendFunction0<#A>): kotlin/Result<#A> // dev.kdrant/catching|catching(kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: reified kotlin/Any?> (dev.kdrant/QdrantClient).dev.kdrant/searchAs(kotlin/String, kotlinx.serialization.json/Json = ..., noinline kotlin/Function1<dev.kdrant.dsl/SearchBuilder, kotlin/Unit>): kotlin.collections/List<dev.kdrant/Hit<#A>> // dev.kdrant/searchAs|searchAs@dev.kdrant.QdrantClient(kotlin.String;kotlinx.serialization.json.Json;kotlin.Function1<dev.kdrant.dsl.SearchBuilder,kotlin.Unit>){0§<kotlin.Any?>}[0]
