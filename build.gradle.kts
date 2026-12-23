@@ -70,6 +70,24 @@ subprojects {
     }
 }
 
+// The artifacts as a consumer resolves them, without a release: `example-android` is a build of its own and
+// depends on the published coordinates, because what Gradle picks for an Android application out of a
+// multiplatform publication is the first thing it is there to show.
+subprojects {
+    plugins.withId("com.vanniktech.maven.publish") {
+        extensions.configure<PublishingExtension> {
+            repositories.maven {
+                name = "build"
+                url = uri(rootProject.layout.buildDirectory.dir("repository"))
+            }
+        }
+    }
+    // Unsigned, and only there: every other publication still refuses to go out without a key.
+    if (gradle.startParameter.taskNames.any { it.endsWith("ToBuildRepository") }) {
+        tasks.withType<Sign>().configureEach { enabled = false }
+    }
+}
+
 // The dependency stack of every artifact, as a file. A library that argues from its dependencies should be
 // able to hand them over, and a consumer whose procurement asks for an SBOM otherwise builds one from a POM.
 // The release attaches what `sbom` writes; see release.yml.

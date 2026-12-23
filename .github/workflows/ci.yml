@@ -246,6 +246,63 @@ jobs:
           KDRANT_QDRANT_REQUIRED: "1"
         run: ./gradlew :kdrant-transport-rest:macosArm64Test --no-daemon --stacktrace
 
+  # The JVM artifact is the Android one, and this is where that is shown: an application built the way a
+  # release is, with R8 taking out what it believes is unused, on the oldest Android the README names and on
+  # a current one. The build is its own, so nothing else here needs an Android SDK.
+  android:
+    name: Android (API ${{ matrix.api }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [24, 35]
+    services:
+      qdrant:
+        image: qdrant/qdrant:v1.21.0
+        ports:
+          - 6333:6333
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: "17"
+          distribution: temurin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Publish the two modules into build/repository
+        run: >
+          ./gradlew
+          :kdrant-core:publishKotlinMultiplatformPublicationToBuildRepository
+          :kdrant-core:publishJvmPublicationToBuildRepository
+          :kdrant-transport-rest:publishKotlinMultiplatformPublicationToBuildRepository
+          :kdrant-transport-rest:publishJvmPublicationToBuildRepository
+          --no-daemon --stacktrace
+
+      - name: Build the application in release
+        run: ./gradlew -p example-android assembleRelease --no-daemon --stacktrace
+
+      # Without KVM the emulator is emulated, and a boot takes longer than the job is worth.
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run it against a real Qdrant, over HTTP and over TLS
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: default
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: bash .github/scripts/prove-android.sh
+
   # M40's exit criterion. The README's comparison table claimed Kdrant was GraalVM native-image friendly
   # and needed no reflection configuration, and nobody had ever built an image. This job is the claim:
   # --no-fallback fails the build the day a dependency starts reflecting, and the binary then has to

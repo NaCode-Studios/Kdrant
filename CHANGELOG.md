@@ -62,6 +62,9 @@ jar swap. [STABILITY.md](STABILITY.md#upgrading-from-23) has both, and the behav
   name of `Kdrant(...)` is not a Java identifier. `example-java` runs in CI, and
   [STABILITY.md](STABILITY.md#java-interoperability) lists what does not carry over.
 - **An SBOM for every module and binary** (M75). CycloneDX, attached to each release.
+- **Android, from API 24** (M74). The JVM artifact is the Android one, and needs no R8 rules of yours. A
+  sample application shrunk in full mode runs on an emulator on every push, over HTTP and TLS. The
+  [README](README.md#platforms) says what an application has to set.
 - **An object becomes a payload** with `payloadFrom(article)`, the other half of `payloadAs`. Fields that hold
   their default value are written too, so that a filter finds them.
 

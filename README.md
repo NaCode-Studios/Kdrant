@@ -189,6 +189,13 @@ NSURLSession, so App Transport Security applies and a plaintext `http://` Qdrant
 platform before Kdrant sees the request. On Linux the engine is Curl, which links against the system
 libcurl, present on every mainstream distribution and worth checking in a slim container image.
 
+Android takes the same coordinate and gets the JVM artifact, from Android 7 (API 24) up. R8 needs no rules
+from you. Two settings do need saying: `compileOptions` at Java 17, because Kdrant's reified functions are
+compiled into your code, and Kotlin 2.3 or newer, which AGP 9.5 does not bring by itself.
+[`example-android`](example-android/) sets both, is shrunk in full mode, and runs on an emulator on every
+push. Android's rule against cleartext does not reach this engine, which opens its own sockets: an
+`http://` Qdrant connects without a warning and the API key goes with it, so set `useTls`.
+
 Kdrant is a client. It runs well on small hardware, an ARM gateway or a container that queries a Qdrant
 elsewhere, and it never holds an index itself. A robot, a kiosk or a handset that has to answer with no
 network wants [Qdrant Edge](https://qdrant.tech/documentation/edge/), which runs the engine in-process.

@@ -309,3 +309,19 @@ Out of a future it is the cause of the `ExecutionException`.
 
 A dedicated `kdrant-jdk` facade stays an option if there is demand for one. It would be additive and would
 not change the Kotlin API.
+
+## Android
+
+The JVM artifact is the Android one, and there is no `androidTarget()`. Gradle picks it for an Android
+application that names the ordinary coordinate, and [`example-android`](example-android/) shows that it runs:
+a release build, shrunk by R8 in full mode with no rules of its own, against a real Qdrant on an emulator at
+API 24 and at a current level, on every push.
+
+A separate artifact would hold the same classes. Kdrant calls nothing of Android's, and the keep rules a
+serializer needs come with `kotlinx-serialization`. It would cost everybody who builds Kdrant an Android
+SDK, and tie each release to a version of the Android Gradle Plugin. What would change the answer is
+something to put in it: rules of Kdrant's own, or an engine that only exists there.
+
+API 24 is a floor in the sense of [the guarantee](#the-guarantee): raising it takes a major. It comes from the
+socket calls in Ktor's CIO engine, and `kdrant-migrate`, whose checkpoint file needs `java.nio.file`, starts
+at API 26. The gRPC engine is not tried on Android and nothing is promised for it.

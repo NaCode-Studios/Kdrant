@@ -20,6 +20,17 @@ updates:
       - dependency-name: "org.jetbrains.kotlin.*"
         versions: [">=2.5"]
 
+  # The Android sample is a build of its own, and takes its Kotlin from the catalog above.
+  - package-ecosystem: gradle
+    directory: "/example-android"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      android:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
   # GitHub Actions used by the workflows.
   - package-ecosystem: github-actions
     directory: "/"
