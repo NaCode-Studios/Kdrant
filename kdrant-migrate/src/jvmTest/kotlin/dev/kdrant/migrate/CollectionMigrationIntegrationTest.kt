@@ -7,6 +7,7 @@ import dev.kdrant.model.PointId
 import dev.kdrant.model.PointStruct
 import dev.kdrant.model.Record
 import dev.kdrant.model.VectorData
+import dev.kdrant.testkit.QdrantServer
 import dev.kdrant.transport.rest.Kdrant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,12 +20,9 @@ import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
-import org.testcontainers.DockerClientFactory
-import org.testcontainers.qdrant.QdrantContainer
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.io.path.createTempDirectory
 
@@ -39,23 +37,19 @@ import kotlin.io.path.createTempDirectory
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class CollectionMigrationIntegrationTest {
 
-    private lateinit var container: QdrantContainer
+    private lateinit var server: QdrantServer
     private lateinit var client: QdrantClient
 
     @BeforeAll
     fun startQdrant() {
-        assumeTrue(
-            DockerClientFactory.instance().isDockerAvailable,
-            "Docker not available; skipping the migration integration test",
-        )
-        container = QdrantContainer(IMAGE).also { it.start() }
-        client = Kdrant(host = container.host, port = container.getMappedPort(6333))
+        server = QdrantServer.startOrSkip()
+        client = Kdrant(host = server.host, port = server.restPort)
     }
 
     @AfterAll
     fun stopQdrant() {
         if (::client.isInitialized) client.close()
-        if (::container.isInitialized && container.isRunning) container.close()
+        if (::server.isInitialized) server.close()
     }
 
     @Test
@@ -213,7 +207,6 @@ class CollectionMigrationIntegrationTest {
     }
 
     private companion object {
-        val IMAGE: String = System.getenv("QDRANT_IMAGE") ?: "qdrant/qdrant:v1.19.1"
         const val POINTS = 400
         const val NARROW = 4L
         const val WIDE = 8L

@@ -1,13 +1,11 @@
 package dev.kdrant.transport.rest
 
 import dev.kdrant.testkit.QdrantClientContractSuite
+import dev.kdrant.testkit.QdrantServer
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
-import org.testcontainers.DockerClientFactory
-import org.testcontainers.qdrant.QdrantContainer
 import java.io.File
 
 /**
@@ -45,10 +43,6 @@ class QdrantVersionMatrixIntegrationTest {
 
     @TestFactory
     fun `the client contract, against every supported Qdrant version`(): List<DynamicTest> {
-        assumeTrue(
-            DockerClientFactory.instance().isDockerAvailable,
-            "Docker not available; skipping the Qdrant version matrix",
-        )
         val results = mutableListOf<Result>()
         val tests = VERSIONS.map { version ->
             DynamicTest.dynamicTest("qdrant $version") {
@@ -72,17 +66,14 @@ class QdrantVersionMatrixIntegrationTest {
     }
 
     /** Runs every behaviour, counting rather than throwing: one failure must not hide the rest. */
-    private fun runContract(version: String): Result {
-        val container = QdrantContainer("qdrant/qdrant:$version").also { it.start() }
-        return container.use {
-            Kdrant(host = it.host, port = it.getMappedPort(REST_PORT)).use { client ->
-                val suite = QdrantClientContractSuite(client, namePrefix = "matrix")
-                val failed = mutableListOf<String>()
-                suite.cases.forEach { (name, run) ->
-                    runCatching { runBlocking { run() } }.onFailure { failed += name }
-                }
-                Result(version, suite.cases.size - failed.size, failed)
+    private fun runContract(version: String): Result = QdrantServer.startOrSkip("qdrant/qdrant:$version").use {
+        Kdrant(host = it.host, port = it.restPort).use { client ->
+            val suite = QdrantClientContractSuite(client, namePrefix = "matrix")
+            val failed = mutableListOf<String>()
+            suite.cases.forEach { (name, run) ->
+                runCatching { runBlocking { run() } }.onFailure { failed += name }
             }
+            Result(version, suite.cases.size - failed.size, failed)
         }
     }
 
@@ -128,7 +119,6 @@ class QdrantVersionMatrixIntegrationTest {
     }
 
     private companion object {
-        const val REST_PORT = 6333
         const val START_MARKER = "<!-- qdrant-matrix:start -->"
         const val END_MARKER = "<!-- qdrant-matrix:end -->"
 
@@ -140,6 +130,6 @@ class QdrantVersionMatrixIntegrationTest {
             ?.split(',')
             ?.map { it.trim() }
             ?.filter { it.isNotEmpty() }
-            ?: listOf("v1.19.1", "v1.18.3", "v1.17.1", "v1.16.3")
+            ?: listOf("v1.21.0", "v1.20.4", "v1.19.2", "v1.18.3")
     }
 }

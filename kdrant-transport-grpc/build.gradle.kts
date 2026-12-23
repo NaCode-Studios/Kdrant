@@ -80,6 +80,13 @@ protobuf {
 
 tasks.test {
     useJUnitPlatform()
+    // Each integration class starts its own Qdrant on its own ports, so classes can overlap. Methods
+    // stay in order: the cluster suite stops a node partway through and cannot share it.
+    systemProperty("junit.jupiter.execution.parallel.enabled", "true")
+    systemProperty("junit.jupiter.execution.parallel.mode.default", "same_thread")
+    systemProperty("junit.jupiter.execution.parallel.mode.classes.default", "concurrent")
+    systemProperty("junit.jupiter.execution.parallel.config.strategy", "fixed")
+    systemProperty("junit.jupiter.execution.parallel.config.fixed.parallelism", "4")
     testLogging {
         events("passed", "skipped", "failed")
         exceptionFormat = TestExceptionFormat.FULL

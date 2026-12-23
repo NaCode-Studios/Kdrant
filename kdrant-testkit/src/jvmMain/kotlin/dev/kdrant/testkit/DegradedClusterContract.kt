@@ -20,7 +20,6 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
-import org.testcontainers.DockerClientFactory
 
 /**
  * What the client does when the cluster is not healthy.
@@ -46,11 +45,7 @@ public abstract class DegradedClusterContract {
 
     @BeforeAll
     public fun startCluster() {
-        assumeTrue(
-            DockerClientFactory.instance().isDockerAvailable,
-            "Docker not available; skipping the degraded-cluster contract",
-        )
-        cluster = QdrantCluster().start()
+        cluster = QdrantCluster.startOrSkip()
         client = connect(cluster)
     }
 

@@ -16,6 +16,17 @@ subprojects {
     version = "2.3.0"
 }
 
+// Which server the integration tests run against, and whether they run at all, is decided by the
+// environment. Gradle cannot see that on its own: a run where every one of them was skipped would be
+// cached as a pass and handed back to the next run that did have a server.
+subprojects {
+    tasks.withType<Test>().configureEach {
+        listOf("QDRANT_IMAGE", "KDRANT_QDRANT_HOME", "KDRANT_QDRANT_VERSIONS").forEach { name ->
+            inputs.property("environment.$name", providers.environmentVariable(name)).optional(true)
+        }
+    }
+}
+
 // The POM description is the sentence a catalog puts on the card, and it is the one surface a stranger
 // meets before the README. It is also the one with no owner: at 2.0.0 the README, the repository
 // description, the CHANGELOG and the board all moved to multiplatform and kdrant-core's POM still ended

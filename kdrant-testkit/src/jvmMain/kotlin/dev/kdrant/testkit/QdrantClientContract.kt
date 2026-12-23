@@ -7,48 +7,42 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
-import org.testcontainers.DockerClientFactory
-import org.testcontainers.qdrant.QdrantContainer
 
 /**
- * The client contract as JUnit, against a real Qdrant in Docker.
+ * The client contract as JUnit, against a real Qdrant.
  *
  * The behaviours themselves are in [QdrantClientContractSuite], which knows no test framework and
- * compiles for every target `kdrant-core` does. This class is the JVM half: it starts the container,
+ * compiles for every target `kdrant-core` does. This class is the JVM half: it starts the server,
  * builds the client the subclass asks for, and declares one test per behaviour so a failure names
  * itself in the report. A native test binary runs the same suite by walking
  * [QdrantClientContractSuite.cases].
  *
- * Skipped, not failed, when Docker is unavailable.
+ * Skipped, not failed, when there is neither Docker nor a binary: see [QdrantServer].
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public abstract class QdrantClientContract {
 
-    private lateinit var container: QdrantContainer
+    private lateinit var server: QdrantServer
     private lateinit var client: QdrantClient
     private lateinit var suite: QdrantClientContractSuite
 
     /**
-     * Builds the client under test. The container exposes both of Qdrant's ports, so an engine picks
-     * the one it speaks: [QdrantContainer.getGrpcPort], or `getMappedPort(6333)` for REST.
+     * Builds the client under test. The server exposes both of Qdrant's ports, so an engine picks the
+     * one it speaks: [QdrantServer.grpcPort] or [QdrantServer.restPort].
      */
-    protected abstract fun connect(container: QdrantContainer): QdrantClient
+    protected abstract fun connect(server: QdrantServer): QdrantClient
 
     @BeforeAll
     public fun startQdrant() {
-        assumeTrue(
-            DockerClientFactory.instance().isDockerAvailable,
-            "Docker not available; skipping the Qdrant client contract",
-        )
-        container = QdrantContainer(IMAGE).also { it.start() }
-        client = connect(container)
+        server = QdrantServer.startOrSkip()
+        client = connect(server)
         suite = QdrantClientContractSuite(client)
     }
 
     @AfterAll
     public fun stopQdrant() {
         if (::client.isInitialized) client.close()
-        if (::container.isInitialized && container.isRunning) container.close()
+        if (::server.isInitialized) server.close()
     }
 
     // --- Collections -------------------------------------------------------------------------
@@ -277,9 +271,4 @@ public abstract class QdrantClientContract {
     @Test
     public fun `the quantization families a collection can be created with are accepted`(): Unit =
         runBlocking { suite.quantizationFamiliesAreAccepted() }
-
-    private companion object {
-        /** Overridable so CI can hold every engine to a matrix of Qdrant versions. */
-        val IMAGE: String = System.getenv("QDRANT_IMAGE") ?: "qdrant/qdrant:v1.19.1"
-    }
 }

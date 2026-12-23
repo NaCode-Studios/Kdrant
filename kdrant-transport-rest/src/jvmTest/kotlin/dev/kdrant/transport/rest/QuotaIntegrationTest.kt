@@ -2,17 +2,15 @@ package dev.kdrant.transport.rest
 
 import dev.kdrant.QdrantClient
 import dev.kdrant.model.QuotaConfig
+import dev.kdrant.testkit.QdrantServer
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
-import org.testcontainers.DockerClientFactory
-import org.testcontainers.qdrant.QdrantContainer
 
 /**
  * M62 against a real Qdrant. The quota is cluster state rather than a request shape, so a mock proves
@@ -25,23 +23,19 @@ import org.testcontainers.qdrant.QdrantContainer
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class QuotaIntegrationTest {
 
-    private lateinit var container: QdrantContainer
+    private lateinit var server: QdrantServer
     private lateinit var client: QdrantClient
 
     @BeforeAll
     fun startQdrant() {
-        assumeTrue(
-            DockerClientFactory.instance().isDockerAvailable,
-            "Docker not available; skipping the quota integration test",
-        )
-        container = QdrantContainer(IMAGE).also { it.start() }
-        client = Kdrant(host = container.host, port = container.getMappedPort(6333)) {}
+        server = QdrantServer.startOrSkip()
+        client = Kdrant(host = server.host, port = server.restPort) {}
     }
 
     @AfterAll
     fun stopQdrant() {
         if (::client.isInitialized) client.close()
-        if (::container.isInitialized && container.isRunning) container.close()
+        if (::server.isInitialized) server.close()
     }
 
     @Test
@@ -81,9 +75,5 @@ class QuotaIntegrationTest {
         assertEquals(null, replaced.config.maxResidentMemoryPercent, "the memory limit outlived the config that set it")
 
         client.updateQuotas(QuotaConfig(enabled = false))
-    }
-
-    private companion object {
-        val IMAGE: String = System.getenv("QDRANT_IMAGE") ?: "qdrant/qdrant:v1.19.1"
     }
 }

@@ -4,6 +4,7 @@ import dev.kdrant.KdrantException
 import dev.kdrant.QdrantClient
 import dev.kdrant.model.Distance
 import dev.kdrant.testkit.QdrantJwt
+import dev.kdrant.testkit.QdrantServer
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -12,8 +13,6 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
-import org.testcontainers.DockerClientFactory
-import org.testcontainers.qdrant.QdrantContainer
 
 /**
  * M39 against a real Qdrant with JWT access control switched on.
@@ -23,33 +22,31 @@ import org.testcontainers.qdrant.QdrantContainer
  * checks that the token reads and does not write — and that the refusal arrives as something a caller
  * can act on rather than as a transport failure.
  *
- * The client talks to the container over loopback without TLS, which the config allows precisely
+ * The client talks to the server over loopback without TLS, which the config allows precisely
  * because nothing leaves the machine.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ScopedAccessIntegrationTest {
 
-    private lateinit var container: QdrantContainer
+    private lateinit var server: QdrantServer
     private lateinit var master: QdrantClient
     private lateinit var readOnly: QdrantClient
 
     @BeforeAll
     fun startQdrant() {
-        assumeTrue(
-            DockerClientFactory.instance().isDockerAvailable,
-            "Docker not available; skipping the scoped-access integration test",
+        server = QdrantServer.startOrSkip(
+            environment = mapOf(
+                "QDRANT__SERVICE__API_KEY" to API_KEY,
+                "QDRANT__SERVICE__JWT_RBAC" to "true",
+            ),
         )
-        container = QdrantContainer(IMAGE)
-            .withEnv("QDRANT__SERVICE__API_KEY", API_KEY)
-            .withEnv("QDRANT__SERVICE__JWT_RBAC", "true")
-            .also { it.start() }
         assumeTrue(
-            container.host == "localhost" || container.host.startsWith("127."),
-            "the container is not on loopback, so a plaintext credential would be refused by design",
+            server.host == "localhost" || server.host.startsWith("127."),
+            "the server is not on loopback, so a plaintext credential would be refused by design",
         )
 
-        master = Kdrant(host = container.host, port = container.getMappedPort(6333)) { apiKey = API_KEY }
-        readOnly = Kdrant(host = container.host, port = container.getMappedPort(6333)) {
+        master = Kdrant(host = server.host, port = server.restPort) { apiKey = API_KEY }
+        readOnly = Kdrant(host = server.host, port = server.restPort) {
             bearerToken = QdrantJwt.readOnly(API_KEY)
         }
 
@@ -66,7 +63,7 @@ class ScopedAccessIntegrationTest {
     fun stopQdrant() {
         if (::readOnly.isInitialized) readOnly.close()
         if (::master.isInitialized) master.close()
-        if (::container.isInitialized && container.isRunning) container.close()
+        if (::server.isInitialized) server.close()
     }
 
     @Test
@@ -92,7 +89,7 @@ class ScopedAccessIntegrationTest {
 
     @Test
     fun `an unsigned request is unauthorized rather than forbidden`() = runBlocking {
-        Kdrant(host = container.host, port = container.getMappedPort(6333)).use { anonymous ->
+        Kdrant(host = server.host, port = server.restPort).use { anonymous ->
             val error = runCatching { anonymous.count(COLLECTION) }.exceptionOrNull()
 
             assertTrue(
@@ -103,7 +100,6 @@ class ScopedAccessIntegrationTest {
     }
 
     private companion object {
-        val IMAGE: String = System.getenv("QDRANT_IMAGE") ?: "qdrant/qdrant:v1.19.1"
         const val API_KEY = "contract-master-key"
         const val COLLECTION = "scoped-access"
     }
