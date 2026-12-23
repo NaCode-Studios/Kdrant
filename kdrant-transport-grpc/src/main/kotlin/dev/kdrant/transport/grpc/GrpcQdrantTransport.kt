@@ -66,6 +66,7 @@ import io.grpc.kotlin.AbstractCoroutineStub
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -175,7 +176,7 @@ public class GrpcQdrantTransport internal constructor(
     // --- Points ------------------------------------------------------------------------------
 
     override suspend fun upsert(name: String, points: List<PointStruct>, wait: Boolean) {
-        points.chunked(upsertBatchSize).forEach { batch -> upsertBatch(name, batch, wait, condition = null) }
+        upsertStreaming(name, points.asFlow(), wait, condition = null)
     }
 
     override suspend fun upsert(name: String, points: Flow<PointStruct>, wait: Boolean) {
@@ -186,6 +187,11 @@ public class GrpcQdrantTransport internal constructor(
         upsertStreaming(name, points, wait, condition)
     }
 
+    /**
+     * Sends points in batches of [upsertBatchSize]. A failure after a batch the server acknowledged is
+     * reported as [KdrantException.PartiallyApplied] with the points already written, and a failure of the
+     * first batch as itself.
+     */
     private suspend fun upsertStreaming(
         name: String,
         points: Flow<PointStruct>,
@@ -193,14 +199,21 @@ public class GrpcQdrantTransport internal constructor(
         condition: UpsertCondition?,
     ) {
         val batch = ArrayList<PointStruct>(upsertBatchSize)
+        var applied = 0
+        suspend fun flush() {
+            try {
+                upsertBatch(name, batch, wait, condition)
+            } catch (e: KdrantException) {
+                throw if (applied == 0) e else KdrantException.PartiallyApplied(applied, e)
+            }
+            applied += batch.size
+            batch.clear()
+        }
         points.collect { point ->
             batch += point
-            if (batch.size == upsertBatchSize) {
-                upsertBatch(name, batch.toList(), wait, condition)
-                batch.clear()
-            }
+            if (batch.size == upsertBatchSize) flush()
         }
-        if (batch.isNotEmpty()) upsertBatch(name, batch, wait, condition)
+        if (batch.isNotEmpty()) flush()
     }
 
     private suspend fun upsertBatch(
