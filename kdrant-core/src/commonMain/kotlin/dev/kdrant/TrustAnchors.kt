@@ -33,6 +33,8 @@ package dev.kdrant
  * | [Pem] | yes | yes | no, and see below | no |
  * | [Pinned] | yes | no | no | no |
  *
+ * On the JVM both engines, REST and gRPC, take the decision the same way.
+ *
  * A combination a target cannot honour is refused when the client is built, with a message naming the
  * platform and the store to put the certificate in. Silently falling back to system trust would be the
  * worst of the options: the connection would succeed, and the caller would believe they had pinned it.
@@ -91,7 +93,11 @@ public sealed interface TrustAnchors {
     }
 
     /**
-     * Trust a certificate only if the SHA-256 of its subject public key info matches one of [sha256].
+     * Trust a server only if the SHA-256 of a subject public key info in its chain matches one of [sha256].
+     *
+     * A pin on the server's own certificate is enough by itself. A pin on an authority behind it holds for the
+     * certificates that authority signed, for the host they name and until they expire. The pinned certificate
+     * merely being in the chain counts for nothing, because anybody can send a copy of it.
      *
      * Pinning the key rather than the certificate is what lets a server renew without the client being
      * rebuilt, as long as the key is kept. Pin more than one: a pin set with a single entry becomes an

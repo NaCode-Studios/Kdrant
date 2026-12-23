@@ -1,15 +1,20 @@
 package dev.kdrant.transport.grpc
 
 import dev.kdrant.KdrantConfig
+import dev.kdrant.internal.InternalKdrantApi
+import dev.kdrant.internal.trustManagerFor
 import io.grpc.CallOptions
 import io.grpc.Channel
+import io.grpc.ChannelCredentials
 import io.grpc.ClientCall
 import io.grpc.ClientInterceptor
 import io.grpc.ForwardingClientCall
+import io.grpc.Grpc
+import io.grpc.InsecureChannelCredentials
 import io.grpc.ManagedChannel
-import io.grpc.ManagedChannelBuilder
 import io.grpc.Metadata
 import io.grpc.MethodDescriptor
+import io.grpc.TlsChannelCredentials
 import java.util.concurrent.TimeUnit
 
 /**
@@ -20,12 +25,19 @@ import java.util.concurrent.TimeUnit
  * caller set is how a client ends up talking to something nobody meant it to.
  */
 internal fun managedChannel(config: KdrantConfig): ManagedChannel {
-    val builder = ManagedChannelBuilder.forAddress(config.host, config.port)
-    if (config.useTls) builder.useTransportSecurity() else builder.usePlaintext()
+    val builder = Grpc.newChannelBuilderForAddress(config.host, config.port, credentials(config))
     config.connectTimeout?.let { builder.keepAliveTimeout(it.inWholeMilliseconds, TimeUnit.MILLISECONDS) }
     config.apiKey?.let { builder.intercept(ApiKeyInterceptor(it)) }
     config.bearerToken?.let { builder.intercept(BearerTokenInterceptor(it)) }
     return builder.build()
+}
+
+/** What the REST engine would trust for the same [config], and TLS itself only when it asks for it. */
+@OptIn(InternalKdrantApi::class)
+private fun credentials(config: KdrantConfig): ChannelCredentials {
+    if (!config.useTls) return InsecureChannelCredentials.create()
+    val trustManager = trustManagerFor(config.trustAnchors) ?: return TlsChannelCredentials.create()
+    return TlsChannelCredentials.newBuilder().trustManager(trustManager).build()
 }
 
 /**

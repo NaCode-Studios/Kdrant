@@ -47,6 +47,8 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.grpc.inprocess)
+    // Certificates made in memory for the trust tests. Test-only: it must never reach a published POM.
+    testImplementation(libs.ktor.network.tls.certificates)
 
     // The shared client contract, run here against the same real Qdrant the REST engine is held to.
     testImplementation(project(":kdrant-testkit"))

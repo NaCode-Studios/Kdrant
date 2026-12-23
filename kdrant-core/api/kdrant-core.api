@@ -1073,6 +1073,10 @@ public final class dev/kdrant/internal/NotFoundKt {
 	public static final fun namesSomethingElseMissing (Ljava/lang/String;)Z
 }
 
+public final class dev/kdrant/internal/TrustManagersKt {
+	public static final fun trustManagerFor (Ldev/kdrant/TrustAnchors;)Ljavax/net/ssl/X509TrustManager;
+}
+
 public final class dev/kdrant/model/AcornSearchParams {
 	public static final field Companion Ldev/kdrant/model/AcornSearchParams$Companion;
 	public fun <init> ()V

@@ -76,6 +76,15 @@ jar swap. [STABILITY.md](STABILITY.md#upgrading-from-23) has both, and the behav
   `CollectionNotFound` sends a caller to create a collection that is there. It is `InvalidRequest` now,
   with Qdrant's own message. A missing snapshot is treated the same way.
 
+### Security
+
+- **A pinned key no longer vouches for a chain it did not sign.** `TrustAnchors.Pinned` accepted a server as
+  soon as any certificate it sent matched a pin, and certificates are public: whoever stood between the
+  client and the server could send their own with a copy of the real one behind it. A pin on the server's own
+  certificate is still enough by itself. A pin on an authority now holds only for what that authority signed.
+- **The gRPC engine honours `trustAnchors`.** It ignored them and used the platform's store, so a client
+  configured with a pin connected to any server with a publicly trusted certificate.
+
 ### Fixed
 
 - **A collection created by a newer server can be read** (M85). A datatype, distance, memory tier, modifier
