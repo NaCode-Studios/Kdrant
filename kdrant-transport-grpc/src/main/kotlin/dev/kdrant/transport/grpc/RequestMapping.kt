@@ -326,7 +326,16 @@ internal object RequestMapping {
         Memory.COLD -> Collections.Memory.Cold
         Memory.CACHED -> Collections.Memory.Cached
         Memory.PINNED -> Collections.Memory.Pinned
+        Memory.UNKNOWN -> refuseUnknown("Memory")
     }
+
+    /**
+     * An `UNKNOWN` only ever comes from reading a newer server, so there is nothing to write back. The
+     * REST engine refuses it in the serializer with the same words.
+     */
+    fun refuseUnknown(type: String): Nothing = throw IllegalArgumentException(
+        "$type.UNKNOWN stands for a value this client did not recognise in a response, so it cannot be sent",
+    )
 
     /**
      * `start_from` is one field of an untyped JSON value in REST and a four-way oneof here, so the

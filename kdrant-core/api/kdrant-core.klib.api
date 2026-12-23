@@ -34,6 +34,7 @@ final enum class dev.kdrant.model/CollectionStatus : kotlin/Enum<dev.kdrant.mode
 }
 
 final enum class dev.kdrant.model/CompressionRatio : kotlin/Enum<dev.kdrant.model/CompressionRatio> { // dev.kdrant.model/CompressionRatio|null[0]
+    enum entry UNKNOWN // dev.kdrant.model/CompressionRatio.UNKNOWN|null[0]
     enum entry X16 // dev.kdrant.model/CompressionRatio.X16|null[0]
     enum entry X32 // dev.kdrant.model/CompressionRatio.X32|null[0]
     enum entry X4 // dev.kdrant.model/CompressionRatio.X4|null[0]
@@ -73,6 +74,7 @@ final enum class dev.kdrant.model/Distance : kotlin/Enum<dev.kdrant.model/Distan
     enum entry DOT // dev.kdrant.model/Distance.DOT|null[0]
     enum entry EUCLID // dev.kdrant.model/Distance.EUCLID|null[0]
     enum entry MANHATTAN // dev.kdrant.model/Distance.MANHATTAN|null[0]
+    enum entry UNKNOWN // dev.kdrant.model/Distance.UNKNOWN|null[0]
 
     final val entries // dev.kdrant.model/Distance.entries|#static{}entries[0]
         final fun <get-entries>(): kotlin.enums/EnumEntries<dev.kdrant.model/Distance> // dev.kdrant.model/Distance.entries.<get-entries>|<get-entries>#static(){}[0]
@@ -101,6 +103,7 @@ final enum class dev.kdrant.model/Memory : kotlin/Enum<dev.kdrant.model/Memory> 
     enum entry CACHED // dev.kdrant.model/Memory.CACHED|null[0]
     enum entry COLD // dev.kdrant.model/Memory.COLD|null[0]
     enum entry PINNED // dev.kdrant.model/Memory.PINNED|null[0]
+    enum entry UNKNOWN // dev.kdrant.model/Memory.UNKNOWN|null[0]
 
     final val entries // dev.kdrant.model/Memory.entries|#static{}entries[0]
         final fun <get-entries>(): kotlin.enums/EnumEntries<dev.kdrant.model/Memory> // dev.kdrant.model/Memory.entries.<get-entries>|<get-entries>#static(){}[0]
@@ -117,6 +120,7 @@ final enum class dev.kdrant.model/Memory : kotlin/Enum<dev.kdrant.model/Memory> 
 final enum class dev.kdrant.model/Modifier : kotlin/Enum<dev.kdrant.model/Modifier> { // dev.kdrant.model/Modifier|null[0]
     enum entry IDF // dev.kdrant.model/Modifier.IDF|null[0]
     enum entry NONE // dev.kdrant.model/Modifier.NONE|null[0]
+    enum entry UNKNOWN // dev.kdrant.model/Modifier.UNKNOWN|null[0]
 
     final val entries // dev.kdrant.model/Modifier.entries|#static{}entries[0]
         final fun <get-entries>(): kotlin.enums/EnumEntries<dev.kdrant.model/Modifier> // dev.kdrant.model/Modifier.entries.<get-entries>|<get-entries>#static(){}[0]
@@ -132,6 +136,7 @@ final enum class dev.kdrant.model/Modifier : kotlin/Enum<dev.kdrant.model/Modifi
 
 final enum class dev.kdrant.model/MultiVectorComparator : kotlin/Enum<dev.kdrant.model/MultiVectorComparator> { // dev.kdrant.model/MultiVectorComparator|null[0]
     enum entry MAX_SIM // dev.kdrant.model/MultiVectorComparator.MAX_SIM|null[0]
+    enum entry UNKNOWN // dev.kdrant.model/MultiVectorComparator.UNKNOWN|null[0]
 
     final val entries // dev.kdrant.model/MultiVectorComparator.entries|#static{}entries[0]
         final fun <get-entries>(): kotlin.enums/EnumEntries<dev.kdrant.model/MultiVectorComparator> // dev.kdrant.model/MultiVectorComparator.entries.<get-entries>|<get-entries>#static(){}[0]
@@ -278,6 +283,7 @@ final enum class dev.kdrant.model/TurboQuantBitSize : kotlin/Enum<dev.kdrant.mod
     enum entry BITS_1_5 // dev.kdrant.model/TurboQuantBitSize.BITS_1_5|null[0]
     enum entry BITS_2 // dev.kdrant.model/TurboQuantBitSize.BITS_2|null[0]
     enum entry BITS_4 // dev.kdrant.model/TurboQuantBitSize.BITS_4|null[0]
+    enum entry UNKNOWN // dev.kdrant.model/TurboQuantBitSize.UNKNOWN|null[0]
 
     final val entries // dev.kdrant.model/TurboQuantBitSize.entries|#static{}entries[0]
         final fun <get-entries>(): kotlin.enums/EnumEntries<dev.kdrant.model/TurboQuantBitSize> // dev.kdrant.model/TurboQuantBitSize.entries.<get-entries>|<get-entries>#static(){}[0]
@@ -296,6 +302,7 @@ final enum class dev.kdrant.model/VectorDatatype : kotlin/Enum<dev.kdrant.model/
     enum entry FLOAT32 // dev.kdrant.model/VectorDatatype.FLOAT32|null[0]
     enum entry TURBO4 // dev.kdrant.model/VectorDatatype.TURBO4|null[0]
     enum entry UINT8 // dev.kdrant.model/VectorDatatype.UINT8|null[0]
+    enum entry UNKNOWN // dev.kdrant.model/VectorDatatype.UNKNOWN|null[0]
 
     final val entries // dev.kdrant.model/VectorDatatype.entries|#static{}entries[0]
         final fun <get-entries>(): kotlin.enums/EnumEntries<dev.kdrant.model/VectorDatatype> // dev.kdrant.model/VectorDatatype.entries.<get-entries>|<get-entries>#static(){}[0]
@@ -1281,6 +1288,19 @@ sealed interface dev.kdrant.model/FieldMatcher { // dev.kdrant.model/FieldMatche
         final fun toString(): kotlin/String // dev.kdrant.model/FieldMatcher.MatchPrefix.toString|toString(){}[0]
     }
 
+    final class MatchSubstring : dev.kdrant.model/FieldMatcher { // dev.kdrant.model/FieldMatcher.MatchSubstring|null[0]
+        constructor <init>(kotlin/String) // dev.kdrant.model/FieldMatcher.MatchSubstring.<init>|<init>(kotlin.String){}[0]
+
+        final val substring // dev.kdrant.model/FieldMatcher.MatchSubstring.substring|{}substring[0]
+            final fun <get-substring>(): kotlin/String // dev.kdrant.model/FieldMatcher.MatchSubstring.substring.<get-substring>|<get-substring>(){}[0]
+
+        final fun component1(): kotlin/String // dev.kdrant.model/FieldMatcher.MatchSubstring.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): dev.kdrant.model/FieldMatcher.MatchSubstring // dev.kdrant.model/FieldMatcher.MatchSubstring.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // dev.kdrant.model/FieldMatcher.MatchSubstring.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // dev.kdrant.model/FieldMatcher.MatchSubstring.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // dev.kdrant.model/FieldMatcher.MatchSubstring.toString|toString(){}[0]
+    }
+
     final class MatchText : dev.kdrant.model/FieldMatcher { // dev.kdrant.model/FieldMatcher.MatchText|null[0]
         constructor <init>(kotlin/String) // dev.kdrant.model/FieldMatcher.MatchText.<init>|<init>(kotlin.String){}[0]
 
@@ -1528,8 +1548,6 @@ sealed interface dev.kdrant.model/PayloadIndexParams { // dev.kdrant.model/Paylo
         }
 
         final object Companion { // dev.kdrant.model/PayloadIndexParams.Bool.Companion|null[0]
-            final val $childSerializers // dev.kdrant.model/PayloadIndexParams.Bool.Companion.$childSerializers|{}$childSerializers[0]
-
             final fun serializer(): kotlinx.serialization/KSerializer<dev.kdrant.model/PayloadIndexParams.Bool> // dev.kdrant.model/PayloadIndexParams.Bool.Companion.serializer|serializer(){}[0]
         }
     }
@@ -1565,8 +1583,6 @@ sealed interface dev.kdrant.model/PayloadIndexParams { // dev.kdrant.model/Paylo
         }
 
         final object Companion { // dev.kdrant.model/PayloadIndexParams.Datetime.Companion|null[0]
-            final val $childSerializers // dev.kdrant.model/PayloadIndexParams.Datetime.Companion.$childSerializers|{}$childSerializers[0]
-
             final fun serializer(): kotlinx.serialization/KSerializer<dev.kdrant.model/PayloadIndexParams.Datetime> // dev.kdrant.model/PayloadIndexParams.Datetime.Companion.serializer|serializer(){}[0]
         }
     }
@@ -1602,8 +1618,6 @@ sealed interface dev.kdrant.model/PayloadIndexParams { // dev.kdrant.model/Paylo
         }
 
         final object Companion { // dev.kdrant.model/PayloadIndexParams.Float.Companion|null[0]
-            final val $childSerializers // dev.kdrant.model/PayloadIndexParams.Float.Companion.$childSerializers|{}$childSerializers[0]
-
             final fun serializer(): kotlinx.serialization/KSerializer<dev.kdrant.model/PayloadIndexParams.Float> // dev.kdrant.model/PayloadIndexParams.Float.Companion.serializer|serializer(){}[0]
         }
     }
@@ -1636,8 +1650,6 @@ sealed interface dev.kdrant.model/PayloadIndexParams { // dev.kdrant.model/Paylo
         }
 
         final object Companion { // dev.kdrant.model/PayloadIndexParams.Geo.Companion|null[0]
-            final val $childSerializers // dev.kdrant.model/PayloadIndexParams.Geo.Companion.$childSerializers|{}$childSerializers[0]
-
             final fun serializer(): kotlinx.serialization/KSerializer<dev.kdrant.model/PayloadIndexParams.Geo> // dev.kdrant.model/PayloadIndexParams.Geo.Companion.serializer|serializer(){}[0]
         }
     }
@@ -1679,8 +1691,6 @@ sealed interface dev.kdrant.model/PayloadIndexParams { // dev.kdrant.model/Paylo
         }
 
         final object Companion { // dev.kdrant.model/PayloadIndexParams.Integer.Companion|null[0]
-            final val $childSerializers // dev.kdrant.model/PayloadIndexParams.Integer.Companion.$childSerializers|{}$childSerializers[0]
-
             final fun serializer(): kotlinx.serialization/KSerializer<dev.kdrant.model/PayloadIndexParams.Integer> // dev.kdrant.model/PayloadIndexParams.Integer.Companion.serializer|serializer(){}[0]
         }
     }
@@ -1719,8 +1729,6 @@ sealed interface dev.kdrant.model/PayloadIndexParams { // dev.kdrant.model/Paylo
         }
 
         final object Companion { // dev.kdrant.model/PayloadIndexParams.Keyword.Companion|null[0]
-            final val $childSerializers // dev.kdrant.model/PayloadIndexParams.Keyword.Companion.$childSerializers|{}$childSerializers[0]
-
             final fun serializer(): kotlinx.serialization/KSerializer<dev.kdrant.model/PayloadIndexParams.Keyword> // dev.kdrant.model/PayloadIndexParams.Keyword.Companion.serializer|serializer(){}[0]
         }
     }
@@ -1811,8 +1819,6 @@ sealed interface dev.kdrant.model/PayloadIndexParams { // dev.kdrant.model/Paylo
         }
 
         final object Companion { // dev.kdrant.model/PayloadIndexParams.Uuid.Companion|null[0]
-            final val $childSerializers // dev.kdrant.model/PayloadIndexParams.Uuid.Companion.$childSerializers|{}$childSerializers[0]
-
             final fun serializer(): kotlinx.serialization/KSerializer<dev.kdrant.model/PayloadIndexParams.Uuid> // dev.kdrant.model/PayloadIndexParams.Uuid.Companion.serializer|serializer(){}[0]
         }
     }
@@ -2654,6 +2660,7 @@ final class dev.kdrant.dsl/ClauseBuilder { // dev.kdrant.dsl/ClauseBuilder|null[
     final fun matchExcept(kotlin/String, kotlin/Array<out kotlin/Any>...) // dev.kdrant.dsl/ClauseBuilder.matchExcept|matchExcept(kotlin.String;kotlin.Array<out|kotlin.Any>...){}[0]
     final fun matchPhrase(kotlin/String, kotlin/String) // dev.kdrant.dsl/ClauseBuilder.matchPhrase|matchPhrase(kotlin.String;kotlin.String){}[0]
     final fun matchPrefix(kotlin/String, kotlin/String) // dev.kdrant.dsl/ClauseBuilder.matchPrefix|matchPrefix(kotlin.String;kotlin.String){}[0]
+    final fun matchSubstring(kotlin/String, kotlin/String) // dev.kdrant.dsl/ClauseBuilder.matchSubstring|matchSubstring(kotlin.String;kotlin.String){}[0]
     final fun matchText(kotlin/String, kotlin/String) // dev.kdrant.dsl/ClauseBuilder.matchText|matchText(kotlin.String;kotlin.String){}[0]
     final fun matchTextAny(kotlin/String, kotlin/String) // dev.kdrant.dsl/ClauseBuilder.matchTextAny|matchTextAny(kotlin.String;kotlin.String){}[0]
     final fun nested(kotlin/String, kotlin/Function1<dev.kdrant.dsl/FilterBuilder, kotlin/Unit>) // dev.kdrant.dsl/ClauseBuilder.nested|nested(kotlin.String;kotlin.Function1<dev.kdrant.dsl.FilterBuilder,kotlin.Unit>){}[0]
@@ -3677,8 +3684,6 @@ final class dev.kdrant.model/HnswConfig { // dev.kdrant.model/HnswConfig|null[0]
     }
 
     final object Companion { // dev.kdrant.model/HnswConfig.Companion|null[0]
-        final val $childSerializers // dev.kdrant.model/HnswConfig.Companion.$childSerializers|{}$childSerializers[0]
-
         final fun serializer(): kotlinx.serialization/KSerializer<dev.kdrant.model/HnswConfig> // dev.kdrant.model/HnswConfig.Companion.serializer|serializer(){}[0]
     }
 }
@@ -3855,8 +3860,6 @@ final class dev.kdrant.model/MultiVectorConfig { // dev.kdrant.model/MultiVector
     }
 
     final object Companion { // dev.kdrant.model/MultiVectorConfig.Companion|null[0]
-        final val $childSerializers // dev.kdrant.model/MultiVectorConfig.Companion.$childSerializers|{}$childSerializers[0]
-
         final fun serializer(): kotlinx.serialization/KSerializer<dev.kdrant.model/MultiVectorConfig> // dev.kdrant.model/MultiVectorConfig.Companion.serializer|serializer(){}[0]
     }
 }
@@ -3995,8 +3998,6 @@ final class dev.kdrant.model/PayloadStorageParams { // dev.kdrant.model/PayloadS
     }
 
     final object Companion { // dev.kdrant.model/PayloadStorageParams.Companion|null[0]
-        final val $childSerializers // dev.kdrant.model/PayloadStorageParams.Companion.$childSerializers|{}$childSerializers[0]
-
         final fun serializer(): kotlinx.serialization/KSerializer<dev.kdrant.model/PayloadStorageParams> // dev.kdrant.model/PayloadStorageParams.Companion.serializer|serializer(){}[0]
     }
 }
@@ -4917,8 +4918,6 @@ final class dev.kdrant.model/SparseVectorParams { // dev.kdrant.model/SparseVect
     }
 
     final object Companion { // dev.kdrant.model/SparseVectorParams.Companion|null[0]
-        final val $childSerializers // dev.kdrant.model/SparseVectorParams.Companion.$childSerializers|{}$childSerializers[0]
-
         final fun serializer(): kotlinx.serialization/KSerializer<dev.kdrant.model/SparseVectorParams> // dev.kdrant.model/SparseVectorParams.Companion.serializer|serializer(){}[0]
     }
 }
@@ -5069,8 +5068,6 @@ final class dev.kdrant.model/VectorParams { // dev.kdrant.model/VectorParams|nul
     }
 
     final object Companion { // dev.kdrant.model/VectorParams.Companion|null[0]
-        final val $childSerializers // dev.kdrant.model/VectorParams.Companion.$childSerializers|{}$childSerializers[0]
-
         final fun serializer(): kotlinx.serialization/KSerializer<dev.kdrant.model/VectorParams> // dev.kdrant.model/VectorParams.Companion.serializer|serializer(){}[0]
     }
 }

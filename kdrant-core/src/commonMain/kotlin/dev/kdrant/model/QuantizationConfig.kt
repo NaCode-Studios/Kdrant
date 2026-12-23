@@ -1,7 +1,6 @@
 package dev.kdrant.model
 
 import kotlinx.serialization.KSerializer
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.descriptors.SerialDescriptor
@@ -80,39 +79,59 @@ public sealed interface QuantizationConfig {
 }
 
 /** How much smaller product quantization makes a vector. */
-@Serializable
+@Serializable(with = CompressionRatioSerializer::class)
 public enum class CompressionRatio {
-    @SerialName("x4")
     X4,
 
-    @SerialName("x8")
     X8,
 
-    @SerialName("x16")
     X16,
 
-    @SerialName("x32")
     X32,
 
-    @SerialName("x64")
     X64,
+
+    /** A ratio this client version does not recognise. Only ever read, never sent. */
+    UNKNOWN,
 }
+
+internal object CompressionRatioSerializer : OpenEnumSerializer<CompressionRatio>(
+    name = "CompressionRatio",
+    unknown = CompressionRatio.UNKNOWN,
+    wire = mapOf(
+        CompressionRatio.X4 to "x4",
+        CompressionRatio.X8 to "x8",
+        CompressionRatio.X16 to "x16",
+        CompressionRatio.X32 to "x32",
+        CompressionRatio.X64 to "x64",
+    ),
+)
 
 /** Bits per dimension TurboQuant keeps. Fewer is smaller and less accurate. */
-@Serializable
+@Serializable(with = TurboQuantBitSizeSerializer::class)
 public enum class TurboQuantBitSize {
-    @SerialName("bits1")
     BITS_1,
 
-    @SerialName("bits1_5")
     BITS_1_5,
 
-    @SerialName("bits2")
     BITS_2,
 
-    @SerialName("bits4")
     BITS_4,
+
+    /** A bit size this client version does not recognise. Only ever read, never sent. */
+    UNKNOWN,
 }
+
+internal object TurboQuantBitSizeSerializer : OpenEnumSerializer<TurboQuantBitSize>(
+    name = "TurboQuantBitSize",
+    unknown = TurboQuantBitSize.UNKNOWN,
+    wire = mapOf(
+        TurboQuantBitSize.BITS_1 to "bits1",
+        TurboQuantBitSize.BITS_1_5 to "bits1_5",
+        TurboQuantBitSize.BITS_2 to "bits2",
+        TurboQuantBitSize.BITS_4 to "bits4",
+    ),
+)
 
 /** Write-only serializer emitting the `{"scalar":{…}}` / `{"binary":{…}}` shapes Qdrant expects. */
 internal object QuantizationConfigSerializer : KSerializer<QuantizationConfig> {

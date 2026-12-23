@@ -12,15 +12,25 @@ public data class SparseVectorParams(
 )
 
 /** Query-time modification applied to sparse-vector values. */
-@Serializable
+@Serializable(with = ModifierSerializer::class)
 public enum class Modifier {
-    @SerialName("none")
     NONE,
 
     /** Inverse document frequency, from collection statistics (BM25-style scoring). */
-    @SerialName("idf")
     IDF,
+
+    /** A modifier this client version does not recognise. Only ever read, never sent. */
+    UNKNOWN,
 }
+
+internal object ModifierSerializer : OpenEnumSerializer<Modifier>(
+    name = "Modifier",
+    unknown = Modifier.UNKNOWN,
+    wire = mapOf(
+        Modifier.NONE to "none",
+        Modifier.IDF to "idf",
+    ),
+)
 
 /** Config enabling multi-vector (late-interaction / ColBERT) storage on a dense vector. */
 @Serializable
@@ -30,8 +40,18 @@ public data class MultiVectorConfig(
 )
 
 /** How multi-vectors are compared. */
-@Serializable
+@Serializable(with = MultiVectorComparatorSerializer::class)
 public enum class MultiVectorComparator {
-    @SerialName("max_sim")
     MAX_SIM,
+
+    /** A comparator this client version does not recognise. Only ever read, never sent. */
+    UNKNOWN,
 }
+
+internal object MultiVectorComparatorSerializer : OpenEnumSerializer<MultiVectorComparator>(
+    name = "MultiVectorComparator",
+    unknown = MultiVectorComparator.UNKNOWN,
+    wire = mapOf(
+        MultiVectorComparator.MAX_SIM to "max_sim",
+    ),
+)

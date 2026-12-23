@@ -440,6 +440,7 @@ public final class dev/kdrant/dsl/ClauseBuilder {
 	public final fun matchExcept (Ljava/lang/String;[Ljava/lang/Object;)V
 	public final fun matchPhrase (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun matchPrefix (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun matchSubstring (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun matchText (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun matchTextAny (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun nested (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
@@ -1229,6 +1230,7 @@ public final class dev/kdrant/model/CollectionStatus$Companion {
 
 public final class dev/kdrant/model/CompressionRatio : java/lang/Enum {
 	public static final field Companion Ldev/kdrant/model/CompressionRatio$Companion;
+	public static final field UNKNOWN Ldev/kdrant/model/CompressionRatio;
 	public static final field X16 Ldev/kdrant/model/CompressionRatio;
 	public static final field X32 Ldev/kdrant/model/CompressionRatio;
 	public static final field X4 Ldev/kdrant/model/CompressionRatio;
@@ -1501,6 +1503,7 @@ public final class dev/kdrant/model/Distance : java/lang/Enum {
 	public static final field DOT Ldev/kdrant/model/Distance;
 	public static final field EUCLID Ldev/kdrant/model/Distance;
 	public static final field MANHATTAN Ldev/kdrant/model/Distance;
+	public static final field UNKNOWN Ldev/kdrant/model/Distance;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/kdrant/model/Distance;
 	public static fun values ()[Ldev/kdrant/model/Distance;
@@ -2050,6 +2053,17 @@ public final class dev/kdrant/model/FieldMatcher$MatchPrefix : dev/kdrant/model/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/kdrant/model/FieldMatcher$MatchSubstring : dev/kdrant/model/FieldMatcher {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/kdrant/model/FieldMatcher$MatchSubstring;
+	public static synthetic fun copy$default (Ldev/kdrant/model/FieldMatcher$MatchSubstring;Ljava/lang/String;ILjava/lang/Object;)Ldev/kdrant/model/FieldMatcher$MatchSubstring;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSubstring ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class dev/kdrant/model/FieldMatcher$MatchText : dev/kdrant/model/FieldMatcher {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun component1 ()Ljava/lang/String;
@@ -2457,6 +2471,7 @@ public final class dev/kdrant/model/Memory : java/lang/Enum {
 	public static final field COLD Ldev/kdrant/model/Memory;
 	public static final field Companion Ldev/kdrant/model/Memory$Companion;
 	public static final field PINNED Ldev/kdrant/model/Memory;
+	public static final field UNKNOWN Ldev/kdrant/model/Memory;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/kdrant/model/Memory;
 	public static fun values ()[Ldev/kdrant/model/Memory;
@@ -2530,6 +2545,7 @@ public final class dev/kdrant/model/Modifier : java/lang/Enum {
 	public static final field Companion Ldev/kdrant/model/Modifier$Companion;
 	public static final field IDF Ldev/kdrant/model/Modifier;
 	public static final field NONE Ldev/kdrant/model/Modifier;
+	public static final field UNKNOWN Ldev/kdrant/model/Modifier;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/kdrant/model/Modifier;
 	public static fun values ()[Ldev/kdrant/model/Modifier;
@@ -2542,6 +2558,7 @@ public final class dev/kdrant/model/Modifier$Companion {
 public final class dev/kdrant/model/MultiVectorComparator : java/lang/Enum {
 	public static final field Companion Ldev/kdrant/model/MultiVectorComparator$Companion;
 	public static final field MAX_SIM Ldev/kdrant/model/MultiVectorComparator;
+	public static final field UNKNOWN Ldev/kdrant/model/MultiVectorComparator;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/kdrant/model/MultiVectorComparator;
 	public static fun values ()[Ldev/kdrant/model/MultiVectorComparator;
@@ -4537,6 +4554,7 @@ public final class dev/kdrant/model/TurboQuantBitSize : java/lang/Enum {
 	public static final field BITS_2 Ldev/kdrant/model/TurboQuantBitSize;
 	public static final field BITS_4 Ldev/kdrant/model/TurboQuantBitSize;
 	public static final field Companion Ldev/kdrant/model/TurboQuantBitSize$Companion;
+	public static final field UNKNOWN Ldev/kdrant/model/TurboQuantBitSize;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/kdrant/model/TurboQuantBitSize;
 	public static fun values ()[Ldev/kdrant/model/TurboQuantBitSize;
@@ -4673,6 +4691,7 @@ public final class dev/kdrant/model/VectorDatatype : java/lang/Enum {
 	public static final field FLOAT32 Ldev/kdrant/model/VectorDatatype;
 	public static final field TURBO4 Ldev/kdrant/model/VectorDatatype;
 	public static final field UINT8 Ldev/kdrant/model/VectorDatatype;
+	public static final field UNKNOWN Ldev/kdrant/model/VectorDatatype;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/kdrant/model/VectorDatatype;
 	public static fun values ()[Ldev/kdrant/model/VectorDatatype;

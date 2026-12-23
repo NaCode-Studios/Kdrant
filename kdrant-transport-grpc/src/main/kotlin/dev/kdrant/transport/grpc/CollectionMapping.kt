@@ -266,7 +266,12 @@ internal object CollectionMapping {
         datatype = params.takeIf { it.hasDatatype() }?.datatype?.let(::datatypeToModel),
         hnswConfig = params.takeIf { it.hasHnswConfig() }?.hnswConfig?.let(::hnswConfigToModel),
         multivectorConfig = params.takeIf { it.hasMultivectorConfig() }?.let {
-            MultiVectorConfig(MultiVectorComparator.MAX_SIM)
+            MultiVectorConfig(
+                when (it.multivectorConfig.comparator) {
+                    Collections.MultiVectorComparator.MaxSim -> MultiVectorComparator.MAX_SIM
+                    else -> MultiVectorComparator.UNKNOWN
+                },
+            )
         },
         memory = params.takeIf { it.hasMemory() }?.memory?.let(::memoryToModel),
     )
@@ -285,13 +290,18 @@ internal object CollectionMapping {
     private fun sparseVectorParamsToModel(params: Collections.SparseVectorParams): SparseVectorParams =
         SparseVectorParams(
             modifier = params.takeIf { it.hasModifier() }?.modifier?.let {
-                if (it == Collections.Modifier.Idf) Modifier.IDF else Modifier.NONE
+                when (it) {
+                    Collections.Modifier.None -> Modifier.NONE
+                    Collections.Modifier.Idf -> Modifier.IDF
+                    else -> Modifier.UNKNOWN
+                }
             },
         )
 
     private fun modifier(modifier: Modifier): Collections.Modifier = when (modifier) {
         Modifier.NONE -> Collections.Modifier.None
         Modifier.IDF -> Collections.Modifier.Idf
+        Modifier.UNKNOWN -> RequestMapping.refuseUnknown("Modifier")
     }
 
     private fun multiVectorConfig(config: MultiVectorConfig): Collections.MultiVectorConfig =
@@ -299,6 +309,7 @@ internal object CollectionMapping {
             .setComparator(
                 when (config.comparator) {
                     MultiVectorComparator.MAX_SIM -> Collections.MultiVectorComparator.MaxSim
+                    MultiVectorComparator.UNKNOWN -> RequestMapping.refuseUnknown("MultiVectorComparator")
                 },
             )
             .build()
@@ -308,6 +319,7 @@ internal object CollectionMapping {
         Distance.DOT -> Collections.Distance.Dot
         Distance.EUCLID -> Collections.Distance.Euclid
         Distance.MANHATTAN -> Collections.Distance.Manhattan
+        Distance.UNKNOWN -> RequestMapping.refuseUnknown("Distance")
     }
 
     private fun distanceToModel(distance: Collections.Distance): Distance = when (distance) {
@@ -315,9 +327,10 @@ internal object CollectionMapping {
         Collections.Distance.Dot -> Distance.DOT
         Collections.Distance.Euclid -> Distance.EUCLID
         Collections.Distance.Manhattan -> Distance.MANHATTAN
-        // A distance this client does not know reads as cosine rather than failing the response. The
-        // model has no unknown variant, and the field is a read-back of a collection someone else made.
-        else -> Distance.COSINE
+        // The field is a read-back of a collection someone else made, so a metric this client does not
+        // know is reported as unknown. Naming a known one here would be a wrong answer about how the
+        // collection scores.
+        else -> Distance.UNKNOWN
     }
 
     private fun datatype(datatype: VectorDatatype): Collections.Datatype = when (datatype) {
@@ -325,6 +338,7 @@ internal object CollectionMapping {
         VectorDatatype.UINT8 -> Collections.Datatype.Uint8
         VectorDatatype.FLOAT16 -> Collections.Datatype.Float16
         VectorDatatype.TURBO4 -> Collections.Datatype.Turbo4
+        VectorDatatype.UNKNOWN -> RequestMapping.refuseUnknown("VectorDatatype")
     }
 
     private fun datatypeToModel(datatype: Collections.Datatype): VectorDatatype? = when (datatype) {
@@ -332,14 +346,16 @@ internal object CollectionMapping {
         Collections.Datatype.Uint8 -> VectorDatatype.UINT8
         Collections.Datatype.Float16 -> VectorDatatype.FLOAT16
         Collections.Datatype.Turbo4 -> VectorDatatype.TURBO4
-        else -> null
+        // Zero is protobuf for "not said", which is the server's default rather than an unknown type.
+        Collections.Datatype.Default -> null
+        else -> VectorDatatype.UNKNOWN
     }
 
-    private fun memoryToModel(memory: Collections.Memory): Memory? = when (memory) {
+    private fun memoryToModel(memory: Collections.Memory): Memory = when (memory) {
         Collections.Memory.Cold -> Memory.COLD
         Collections.Memory.Cached -> Memory.CACHED
         Collections.Memory.Pinned -> Memory.PINNED
-        else -> null
+        else -> Memory.UNKNOWN
     }
 
     private fun hnswConfig(config: HnswConfig): Collections.HnswConfigDiff =
@@ -430,6 +446,7 @@ internal object CollectionMapping {
                 CompressionRatio.X16 -> Collections.CompressionRatio.x16
                 CompressionRatio.X32 -> Collections.CompressionRatio.x32
                 CompressionRatio.X64 -> Collections.CompressionRatio.x64
+                CompressionRatio.UNKNOWN -> RequestMapping.refuseUnknown("CompressionRatio")
             }
             config.alwaysRam?.let { alwaysRam = it }
             config.memory?.let { memory = RequestMapping.memory(it) }
@@ -443,6 +460,7 @@ internal object CollectionMapping {
                     TurboQuantBitSize.BITS_1_5 -> Collections.TurboQuantBitSize.Bits1_5
                     TurboQuantBitSize.BITS_2 -> Collections.TurboQuantBitSize.Bits2
                     TurboQuantBitSize.BITS_4 -> Collections.TurboQuantBitSize.Bits4
+                    TurboQuantBitSize.UNKNOWN -> RequestMapping.refuseUnknown("TurboQuantBitSize")
                 }
             }
             config.alwaysRam?.let { alwaysRam = it }
@@ -455,10 +473,12 @@ internal object CollectionMapping {
             type = Collections.QuantizationType.Int8
             config.quantile?.let { quantile = it }
             config.alwaysRam?.let { alwaysRam = it }
+            config.memory?.let { memory = RequestMapping.memory(it) }
         }.build()
 
     private fun binaryQuantization(config: QuantizationConfig.Binary): Collections.BinaryQuantization =
         Collections.BinaryQuantization.newBuilder().apply {
             config.alwaysRam?.let { alwaysRam = it }
+            config.memory?.let { memory = RequestMapping.memory(it) }
         }.build()
 }
