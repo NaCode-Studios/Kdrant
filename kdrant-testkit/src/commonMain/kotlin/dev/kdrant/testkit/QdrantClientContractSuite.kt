@@ -2036,7 +2036,13 @@ public class QdrantClientContractSuite(
             create = {
                 vector { size = 64; distance = Distance.DOT }
                 hnswConfig = HnswConfig(fullScanThreshold = 10)
-                optimizers = OptimizersConfig(indexingThreshold = 1, maxOptimizationThreads = 0)
+                // One segment, whatever the server's default. `indexedOnly` still reads a segment too small to
+                // index, and a hundred points spread over several leave each of them that small.
+                optimizers = OptimizersConfig(
+                    defaultSegmentNumber = 1,
+                    indexingThreshold = 1,
+                    maxOptimizationThreads = 0,
+                )
             },
         ) { name ->
             client.upsert(name, wait = true) {
