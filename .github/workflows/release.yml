@@ -194,6 +194,11 @@ jobs:
         with:
           subject-path: ${{ steps.artifacts.outputs.paths }}
 
+      # The dependency stack of each module and binary, in CycloneDX. Before anything is published, because a
+      # step that can fail belongs where failing still costs nothing.
+      - name: Write the SBOMs
+        run: ./gradlew sbom --no-daemon --no-configuration-cache
+
       # `automaticRelease = true` on every module, so the deployment releases itself once the Portal
       # finishes validating it. It used to stop at staged, waiting for somebody to open the Portal and
       # press Publish, and twice nobody did: 2.0.0 and 2.2.0 were both green everywhere, tagged,
@@ -244,13 +249,13 @@ jobs:
       # manager and a runtime installed first has given up its only advantage over calling the API.
       # The checksums go with them, because a downloaded binary somebody cannot verify is one they
       # should not run.
-      - name: Attach the CLI binaries to the Release
+      - name: Attach the CLI binaries and the SBOMs to the Release
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          ls -la cli-artifacts
-          gh release upload "$GITHUB_REF_NAME" cli-artifacts/* --clobber
+          ls -la cli-artifacts build/sbom
+          gh release upload "$GITHUB_REF_NAME" cli-artifacts/* build/sbom/*.cdx.json --clobber
 
       # Linked artifacts: tell GitHub which jars this build produced and where they now live. This is
       # metadata, not a second distribution channel — nobody resolves a dependency from here. It is

@@ -13,6 +13,12 @@ import dev.kdrant.model.UpsertCondition
 import dev.kdrant.model.WithVector
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.content.TextContent
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -75,12 +81,23 @@ internal fun wireExtras(withVectors: WithVector?, shardKey: JsonElement?): Map<S
 /**
  * Sends [request] itself when there is nothing to add to it, which keeps a query vector going straight from
  * its array to the body, and its JSON with [extras] otherwise.
- *
- * Two calls rather than one with an `Any`, because Ktor picks the serializer from the static type.
  */
 internal inline fun <reified T : Any> HttpRequestBuilder.setRequest(request: T, extras: Map<String, JsonElement>) {
-    if (extras.isEmpty()) setBody(request) else setBody(jsonWith(request, extras))
+    if (extras.isEmpty()) setJson(request) else setJson(jsonWith(request, extras))
 }
 
 internal inline fun <reified T : Any> jsonWith(request: T, extras: Map<String, JsonElement>): JsonObject =
     JsonObject(KdrantJson.encodeToJsonElement(request).jsonObject + extras)
+
+/**
+ * Writes [body] as JSON.
+ *
+ * Ktor has a plugin for this, and it is left out for what it brings: Ktor's serialization modules depend on
+ * its OpenAPI schema, which brings a YAML parser. The compiler also picks the serializer here, from [T], where
+ * the plugin looks it up at run time.
+ */
+internal inline fun <reified T : Any> HttpRequestBuilder.setJson(body: T) =
+    setBody(TextContent(KdrantJson.encodeToString(body), ContentType.Application.Json))
+
+/** Reads the answer as a [T]. */
+internal suspend inline fun <reified T> HttpResponse.json(): T = KdrantJson.decodeFromString(bodyAsText())

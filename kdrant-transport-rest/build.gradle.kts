@@ -35,9 +35,7 @@ kotlin {
             api(project(":kdrant-core"))
 
             implementation(libs.ktor.client.core)
-            implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.client.logging)
-            implementation(libs.ktor.serialization.kotlinx.json)
         }
         // One engine per target family, each behind the same `httpClient` expect declaration.
         //
@@ -92,17 +90,16 @@ java {
 
 // GraalVM reachability metadata, generated from the classes rather than written down.
 //
-// Ktor resolves a serializer from the response's type at runtime, and kotlinx-serialization answers
-// that by looking for the compiler-generated `$$serializer` through reflection. Under `native-image`
-// that lookup finds nothing unless the class is registered, and the failure is a
-// `SerializationException: Serializer for class 'X' is not found` on the first response Kdrant parses
-// — at run time, in the consumer's application, not in this build.
+// The engine names its serializers at compile time, so it asks for none of this itself. A consumer that
+// resolves one by type does: `serializer(typeOf<ScoredPoint>())`, or a framework that writes a response
+// object holding one of these models. kotlinx-serialization answers that by looking for the generated
+// `$$serializer` through reflection, and under `native-image` the lookup finds nothing unless the class is
+// registered. The failure is a `SerializationException: Serializer for class 'X' is not found`, at run
+// time, in the consumer's application.
 //
 // So the artifact carries the registration. It is derived from the `$$serializer` classes actually on
 // the classpath, which means it cannot go stale the way a hand-written list would: a model added
-// tomorrow is in the file the same day, and one removed leaves it. Nothing about this is reflection
-// Kdrant asks for; it is what serializing by type costs, and paying it here means a consumer building
-// a native image pays nothing.
+// tomorrow is in the file the same day, and one removed leaves it.
 val nativeImageConfigDir: Provider<Directory> = layout.buildDirectory.dir("generated/native-image")
 
 val generateNativeImageConfig by tasks.registering {

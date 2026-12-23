@@ -56,17 +56,16 @@ import dev.kdrant.model.WithVector
 import dev.kdrant.transport.QdrantTransport
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
-import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.plugins.logging.Logger
 import io.ktor.client.plugins.logging.Logging
 import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.accept
 import io.ktor.client.request.forms.ChannelProvider
 import io.ktor.client.request.forms.MultiPartFormDataContent
 import io.ktor.client.request.forms.formData
@@ -83,7 +82,6 @@ import io.ktor.http.URLProtocol
 import io.ktor.http.content.TextContent
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
-import io.ktor.serialization.kotlinx.json.json
 import io.ktor.utils.io.readBuffer
 import io.ktor.utils.io.writeFully
 import io.ktor.utils.io.writer
@@ -177,7 +175,6 @@ internal class RestQdrantTransport(
 
     private fun HttpClientConfig<*>.applyCommonConfig() {
         expectSuccess = false
-        install(ContentNegotiation) { json(KdrantJson) }
         install(HttpTimeout) {
             requestTimeoutMillis = config.requestTimeout.inWholeMilliseconds
             config.connectTimeout?.let { connectTimeoutMillis = it.inWholeMilliseconds }
@@ -209,6 +206,7 @@ internal class RestQdrantTransport(
             // Evaluated per request, so a caller can hand back the id its own tracing context carries.
             requestId?.let { headers.append(REQUEST_ID_HEADER, it()) }
             contentType(ContentType.Application.Json)
+            accept(ContentType.Application.Json)
         }
         logLevel?.let { level ->
             // Capture the constructor param here: inside install(Logging) { } an unqualified `logger`
@@ -235,7 +233,7 @@ internal class RestQdrantTransport(
 
     override suspend fun createCollection(name: String, request: CreateCollectionRequest) {
         execute(name) {
-            http.put("/collections/${encode(name)}") { timeLimit(); setBody(request) }
+            http.put("/collections/${encode(name)}") { timeLimit(); setJson(request) }
         }
     }
 
@@ -247,7 +245,7 @@ internal class RestQdrantTransport(
 
     override suspend fun updateCollection(name: String, request: UpdateCollectionRequest) {
         execute(name) {
-            http.patch("/collections/${encode(name)}") { timeLimit(); setBody(request) }
+            http.patch("/collections/${encode(name)}") { timeLimit(); setJson(request) }
         }
     }
 
@@ -336,7 +334,7 @@ internal class RestQdrantTransport(
                 setRequest(request, wireExtras(request.withVectors, shardKeyField(request.shardKey)))
             }
         }
-        return decodeBody(response) { it.body<QueryResponse>().result.points }
+        return decodeBody(response) { it.json<QueryResponse>().result.points }
     }
 
     override suspend fun queryBatch(name: String, requests: List<SearchRequest>): List<List<ScoredPoint>> =
@@ -362,10 +360,10 @@ internal class RestQdrantTransport(
                 routeAffinity(tokens.firstOrNull())
                 readOptions()
                 if (extras.all { it.isEmpty() }) {
-                    setBody(BatchQueryRequest(requests, onError))
+                    setJson(BatchQueryRequest(requests, onError))
                 } else {
                     val searches = requests.zip(extras) { request, extra -> jsonWith(request, extra) }
-                    setBody(
+                    setJson(
                         buildJsonObject {
                             put("searches", JsonArray(searches))
                             onError?.let { put("on_error", it) }
@@ -374,7 +372,7 @@ internal class RestQdrantTransport(
                 }
             }
         }
-        return decodeBody(response) { it.body<BatchQueryResponse>().result }
+        return decodeBody(response) { it.json<BatchQueryResponse>().result }
     }
 
     override suspend fun queryGroups(name: String, request: SearchGroupsRequest): List<PointGroup> {
@@ -385,14 +383,14 @@ internal class RestQdrantTransport(
                 setRequest(request, wireExtras(request.withVectors, shardKeyField(request.shardKey)))
             }
         }
-        return decodeBody(response) { it.body<GroupsResponse>().result.groups }
+        return decodeBody(response) { it.json<GroupsResponse>().result.groups }
     }
 
     override suspend fun createPayloadIndex(name: String, field: String, schema: PayloadSchemaType, wait: Boolean) {
         write(name, wait) {
             http.put("/collections/${encode(name)}/index") {
                 writeOptions(wait)
-                setBody(CreateFieldIndexRequest(field, schema))
+                setJson(CreateFieldIndexRequest(field, schema))
             }
         }
     }
@@ -401,7 +399,7 @@ internal class RestQdrantTransport(
         write(name, wait) {
             http.put("/collections/${encode(name)}/index") {
                 writeOptions(wait)
-                setBody(CreateFieldIndexParamsRequest(field, params))
+                setJson(CreateFieldIndexParamsRequest(field, params))
             }
         }
     }
@@ -426,7 +424,7 @@ internal class RestQdrantTransport(
             putShardKey()
         }
         write(name, wait) {
-            http.post("/collections/${encode(name)}/points/payload") { writeOptions(wait); setBody(body) }
+            http.post("/collections/${encode(name)}/points/payload") { writeOptions(wait); setJson(body) }
         }
     }
 
@@ -442,7 +440,7 @@ internal class RestQdrantTransport(
             putShardKey()
         }
         write(name, wait) {
-            http.put("/collections/${encode(name)}/points/payload") { writeOptions(wait); setBody(body) }
+            http.put("/collections/${encode(name)}/points/payload") { writeOptions(wait); setJson(body) }
         }
     }
 
@@ -453,7 +451,7 @@ internal class RestQdrantTransport(
             putShardKey()
         }
         write(name, wait) {
-            http.post("/collections/${encode(name)}/points/payload/delete") { writeOptions(wait); setBody(body) }
+            http.post("/collections/${encode(name)}/points/payload/delete") { writeOptions(wait); setJson(body) }
         }
     }
 
@@ -463,7 +461,7 @@ internal class RestQdrantTransport(
             putShardKey()
         }
         write(name, wait) {
-            http.post("/collections/${encode(name)}/points/payload/clear") { writeOptions(wait); setBody(body) }
+            http.post("/collections/${encode(name)}/points/payload/clear") { writeOptions(wait); setJson(body) }
         }
     }
 
@@ -479,7 +477,7 @@ internal class RestQdrantTransport(
         write(name, wait) {
             http.put("/collections/${encode(name)}/points/vectors") {
                 writeOptions(wait)
-                setBody(UpdateVectorsRequest(points, shardKeyField(), onlyIf))
+                setJson(UpdateVectorsRequest(points, shardKeyField(), onlyIf))
             }
         }
     }
@@ -488,7 +486,7 @@ internal class RestQdrantTransport(
         write(name, wait) {
             http.put("/collections/${encode(name)}/vectors/${encode(vector)}") {
                 writeOptions(wait)
-                setBody(config)
+                setJson(config)
             }
         }
     }
@@ -506,7 +504,7 @@ internal class RestQdrantTransport(
             putShardKey()
         }
         write(name, wait) {
-            http.post("/collections/${encode(name)}/points/vectors/delete") { writeOptions(wait); setBody(body) }
+            http.post("/collections/${encode(name)}/points/vectors/delete") { writeOptions(wait); setJson(body) }
         }
     }
 
@@ -515,7 +513,7 @@ internal class RestQdrantTransport(
         val body =
             buildJsonObject { put("operations", JsonArray(operations.map { operationJson(it, shardKeyField()) })) }
         write(name, wait) {
-            http.post("/collections/${encode(name)}/points/batch") { writeOptions(wait); setBody(body) }
+            http.post("/collections/${encode(name)}/points/batch") { writeOptions(wait); setJson(body) }
         }
     }
 
@@ -523,14 +521,14 @@ internal class RestQdrantTransport(
 
     override suspend fun collectionClusterInfo(name: String): CollectionClusterInfo {
         val response = execute(name) { http.get("/collections/${encode(name)}/cluster") }
-        return decodeBody(response) { it.body<CollectionClusterResponse>().result }
+        return decodeBody(response) { it.json<CollectionClusterResponse>().result }
     }
 
     override suspend fun updateCollectionCluster(name: String, operation: ClusterOperation, timeout: Int?) {
         execute(name) {
             http.post("/collections/${encode(name)}/cluster") {
                 timeLimit(timeout ?: options.timeoutSeconds)
-                setBody(KdrantJson.encodeToJsonElement(ClusterOperation.serializer(), operation))
+                setJson(KdrantJson.encodeToJsonElement(ClusterOperation.serializer(), operation))
             }
         }
     }
@@ -539,19 +537,19 @@ internal class RestQdrantTransport(
         execute(name) {
             http.put("/collections/${encode(name)}/shards") {
                 timeLimit(timeout ?: options.timeoutSeconds)
-                setBody(request)
+                setJson(request)
             }
         }
     }
 
     override suspend fun listShardKeys(name: String): List<ShardKey> {
         val response = execute(name) { http.get("/collections/${encode(name)}/shards") }
-        return decodeBody(response) { body -> body.body<ShardKeysResponse>().result.shardKeys.orEmpty().map { it.key } }
+        return decodeBody(response) { body -> body.json<ShardKeysResponse>().result.shardKeys.orEmpty().map { it.key } }
     }
 
     override suspend fun clusterStatus(): ClusterStatus {
         val response = execute { http.get("/cluster") }
-        return decodeBody(response) { it.body<ClusterStatusResponse>().result }
+        return decodeBody(response) { it.json<ClusterStatusResponse>().result }
     }
 
     override suspend fun clusterTelemetry(detailsLevel: Int?, timeout: Int?): JsonObject {
@@ -561,7 +559,7 @@ internal class RestQdrantTransport(
                 timeLimit(timeout ?: options.timeoutSeconds)
             }
         }
-        return decodeBody(response) { it.body<JsonObject>()["result"]?.jsonObject ?: JsonObject(emptyMap()) }
+        return decodeBody(response) { it.json<JsonObject>()["result"]?.jsonObject ?: JsonObject(emptyMap()) }
     }
 
     override suspend fun removePeer(peerId: Long, force: Boolean, timeout: Int?) {
@@ -579,14 +577,14 @@ internal class RestQdrantTransport(
 
     override suspend fun sharedIndexing(): SharedIndexing {
         val response = execute { http.get("/cluster/settings/shared_indexing") }
-        return decodeBody(response) { it.body<SharedIndexingResponse>().result }
+        return decodeBody(response) { it.json<SharedIndexingResponse>().result }
     }
 
     override suspend fun setSharedIndexing(enabled: Boolean, wait: Boolean) {
         execute {
             http.put("/cluster/settings/shared_indexing") {
                 parameter("wait", wait)
-                setBody(buildJsonObject { put("enabled", enabled) })
+                setJson(buildJsonObject { put("enabled", enabled) })
             }
         }
     }
@@ -598,7 +596,7 @@ internal class RestQdrantTransport(
         execute(name) {
             http.post("/collections/${encode(name)}/shards/delete") {
                 timeLimit(timeout ?: options.timeoutSeconds)
-                setBody(body)
+                setJson(body)
             }
         }
     }
@@ -611,7 +609,7 @@ internal class RestQdrantTransport(
                 setRequest(request, wireExtras(request.withVectors, shardKeyField(request.shardKey)))
             }
         }
-        return decodeBody(response) { it.body<ScrollResponse>().result }
+        return decodeBody(response) { it.json<ScrollResponse>().result }
     }
 
     override suspend fun delete(name: String, selector: DeleteSelector, wait: Boolean) {
@@ -620,14 +618,14 @@ internal class RestQdrantTransport(
             putShardKey()
         }
         write(name, wait) {
-            http.post("/collections/${encode(name)}/points/delete") { writeOptions(wait); setBody(body) }
+            http.post("/collections/${encode(name)}/points/delete") { writeOptions(wait); setJson(body) }
         }
     }
 
     override suspend fun collectionExists(name: String): Boolean =
         try {
             val response = execute(name) { http.get("/collections/${encode(name)}/exists") }
-            decodeBody(response) { it.body<ExistsResponse>().result.exists }
+            decodeBody(response) { it.json<ExistsResponse>().result.exists }
         } catch (e: KdrantException.CollectionNotFound) {
             // The exists endpoint returns 200 {"exists":false} for a missing collection; a 404 here
             // (e.g. an older server without the endpoint) still means "not present" per the contract.
@@ -636,7 +634,7 @@ internal class RestQdrantTransport(
 
     override suspend fun getCollection(name: String): CollectionInfo {
         val response = execute(name) { http.get("/collections/${encode(name)}") }
-        return decodeBody(response) { it.body<CollectionInfoResponse>().result }
+        return decodeBody(response) { it.json<CollectionInfoResponse>().result }
     }
 
     override suspend fun count(name: String, filter: Filter?, exact: Boolean, routeAffinity: String?): Long {
@@ -644,10 +642,10 @@ internal class RestQdrantTransport(
             http.post("/collections/${encode(name)}/points/count") {
                 routeAffinity(routeAffinity)
                 readOptions()
-                setBody(CountRequest(filter, exact, shardKeyField()))
+                setJson(CountRequest(filter, exact, shardKeyField()))
             }
         }
-        return decodeBody(response) { it.body<CountResponse>().result.count }
+        return decodeBody(response) { it.json<CountResponse>().result.count }
     }
 
     override suspend fun retrieve(
@@ -674,29 +672,29 @@ internal class RestQdrantTransport(
             http.post("/collections/${encode(name)}/points") {
                 routeAffinity(routeAffinity)
                 readOptions()
-                setBody(request)
+                setJson(request)
             }
         }
-        return decodeBody(response) { it.body<RetrieveResponse>().result }
+        return decodeBody(response) { it.json<RetrieveResponse>().result }
     }
 
     override suspend fun updateAliases(operations: List<AliasOperation>, timeout: Int?) {
         execute {
             http.post("/collections/aliases") {
                 timeLimit(timeout ?: options.timeoutSeconds)
-                setBody(ChangeAliasesRequest(operations))
+                setJson(ChangeAliasesRequest(operations))
             }
         }
     }
 
     override suspend fun listAliases(): List<AliasDescription> {
         val response = execute { http.get("/aliases") }
-        return decodeBody(response) { it.body<AliasesResponse>().result.aliases }
+        return decodeBody(response) { it.json<AliasesResponse>().result.aliases }
     }
 
     override suspend fun listCollectionAliases(name: String): List<AliasDescription> {
         val response = execute(name) { http.get("/collections/${encode(name)}/aliases") }
-        return decodeBody(response) { it.body<AliasesResponse>().result.aliases }
+        return decodeBody(response) { it.json<AliasesResponse>().result.aliases }
     }
 
     override suspend fun healthz(): Boolean = probe("/healthz")
@@ -707,22 +705,22 @@ internal class RestQdrantTransport(
 
     override suspend fun listCollections(): List<CollectionDescription> {
         val response = execute { http.get("/collections") }
-        return decodeBody(response) { it.body<CollectionsListResponse>().result.collections }
+        return decodeBody(response) { it.json<CollectionsListResponse>().result.collections }
     }
 
     override suspend fun quotas(): QuotaStatus {
         val response = execute { http.get("/quotas") }
-        return decodeBody(response) { it.body<QuotaStatusResponse>().result }
+        return decodeBody(response) { it.json<QuotaStatusResponse>().result }
     }
 
     override suspend fun updateQuotas(config: QuotaConfig, wait: Boolean): QuotaStatus {
         val response = execute {
             http.put("/quotas") {
                 parameter("wait", wait)
-                setBody(config)
+                setJson(config)
             }
         }
-        return decodeBody(response) { it.body<QuotaStatusResponse>().result }
+        return decodeBody(response) { it.json<QuotaStatusResponse>().result }
     }
 
     override suspend fun telemetry(detailsLevel: Int?, perCollection: Boolean?, anonymize: Boolean?): JsonObject {
@@ -734,7 +732,7 @@ internal class RestQdrantTransport(
                 timeLimit()
             }
         }
-        return decodeBody(response) { it.body<JsonObject>()["result"]?.jsonObject ?: JsonObject(emptyMap()) }
+        return decodeBody(response) { it.json<JsonObject>()["result"]?.jsonObject ?: JsonObject(emptyMap()) }
     }
 
     override suspend fun metrics(perCollection: Boolean?, anonymize: Boolean?): String {
@@ -750,7 +748,7 @@ internal class RestQdrantTransport(
 
     override suspend fun serverVersion(): ServerVersion {
         val response = execute { http.get("/") }
-        return decodeBody(response) { it.body<ServerVersion>() }
+        return decodeBody(response) { it.json<ServerVersion>() }
     }
 
     override suspend fun optimizations(
@@ -764,12 +762,12 @@ internal class RestQdrantTransport(
                 parameter("completed_limit", completedLimit)
             }
         }
-        return decodeBody(response) { it.body<OptimizationsResponse>().result }
+        return decodeBody(response) { it.json<OptimizationsResponse>().result }
     }
 
     override suspend fun listIssues(): JsonElement {
         val response = execute { http.get("/issues") }
-        return decodeBody(response) { it.body<JsonObject>()["result"] ?: JsonNull }
+        return decodeBody(response) { it.json<JsonObject>()["result"] ?: JsonNull }
     }
 
     override suspend fun clearIssues() {
@@ -786,7 +784,7 @@ internal class RestQdrantTransport(
         val response = execute(name) {
             http.post("/collections/${encode(name)}/facet") {
                 readOptions()
-                setBody(
+                setJson(
                     FacetRequest(
                         key = key,
                         limit = limit,
@@ -797,7 +795,7 @@ internal class RestQdrantTransport(
                 )
             }
         }
-        return decodeBody(response) { it.body<FacetResponse>().result.hits }
+        return decodeBody(response) { it.json<FacetResponse>().result.hits }
     }
 
     override suspend fun searchMatrixPairs(name: String, request: SearchMatrixRequest): SearchMatrixPairs {
@@ -807,7 +805,7 @@ internal class RestQdrantTransport(
                 setRequest(request, wireExtras(null, shardKeyField(request.shardKey)))
             }
         }
-        return decodeBody(response) { it.body<MatrixPairsResponse>().result }
+        return decodeBody(response) { it.json<MatrixPairsResponse>().result }
     }
 
     override suspend fun searchMatrixOffsets(name: String, request: SearchMatrixRequest): SearchMatrixOffsets {
@@ -817,19 +815,19 @@ internal class RestQdrantTransport(
                 setRequest(request, wireExtras(null, shardKeyField(request.shardKey)))
             }
         }
-        return decodeBody(response) { it.body<MatrixOffsetsResponse>().result }
+        return decodeBody(response) { it.json<MatrixOffsetsResponse>().result }
     }
 
     override suspend fun createSnapshot(name: String, wait: Boolean): SnapshotDescription {
         val response = execute(name) {
             http.post("/collections/${encode(name)}/snapshots") { parameter("wait", wait) }
         }
-        return decodeBody(response) { it.body<SnapshotResponse>().result ?: SnapshotDescription.PENDING }
+        return decodeBody(response) { it.json<SnapshotResponse>().result ?: SnapshotDescription.PENDING }
     }
 
     override suspend fun listSnapshots(name: String): List<SnapshotDescription> {
         val response = execute(name) { http.get("/collections/${encode(name)}/snapshots") }
-        return decodeBody(response) { it.body<SnapshotListResponse>().result }
+        return decodeBody(response) { it.json<SnapshotListResponse>().result }
     }
 
     override suspend fun deleteSnapshot(name: String, snapshotName: String, wait: Boolean) {
@@ -849,7 +847,7 @@ internal class RestQdrantTransport(
         execute(name) {
             http.put("/collections/${encode(name)}/snapshots/recover") {
                 parameter("wait", wait)
-                setBody(SnapshotRecoverRequest(location, priority, checksum, apiKey))
+                setJson(SnapshotRecoverRequest(location, priority, checksum, apiKey))
             }
         }
     }
@@ -894,12 +892,12 @@ internal class RestQdrantTransport(
         val response = execute(name) {
             http.post("${shardSnapshots(name, shardId)}") { parameter("wait", wait) }
         }
-        return decodeBody(response) { it.body<SnapshotResponse>().result ?: SnapshotDescription.PENDING }
+        return decodeBody(response) { it.json<SnapshotResponse>().result ?: SnapshotDescription.PENDING }
     }
 
     override suspend fun listShardSnapshots(name: String, shardId: Int): List<SnapshotDescription> {
         val response = execute(name) { http.get("${shardSnapshots(name, shardId)}") }
-        return decodeBody(response) { it.body<SnapshotListResponse>().result }
+        return decodeBody(response) { it.json<SnapshotListResponse>().result }
     }
 
     override suspend fun deleteShardSnapshot(name: String, shardId: Int, snapshotName: String, wait: Boolean) {
@@ -920,7 +918,7 @@ internal class RestQdrantTransport(
         execute(name) {
             http.put("${shardSnapshots(name, shardId)}/recover") {
                 parameter("wait", wait)
-                setBody(SnapshotRecoverRequest(location, priority, checksum, apiKey))
+                setJson(SnapshotRecoverRequest(location, priority, checksum, apiKey))
             }
         }
     }
@@ -968,12 +966,12 @@ internal class RestQdrantTransport(
 
     override suspend fun createStorageSnapshot(wait: Boolean): SnapshotDescription {
         val response = execute { http.post("/snapshots") { parameter("wait", wait) } }
-        return decodeBody(response) { it.body<SnapshotResponse>().result ?: SnapshotDescription.PENDING }
+        return decodeBody(response) { it.json<SnapshotResponse>().result ?: SnapshotDescription.PENDING }
     }
 
     override suspend fun listStorageSnapshots(): List<SnapshotDescription> {
         val response = execute { http.get("/snapshots") }
-        return decodeBody(response) { it.body<SnapshotListResponse>().result }
+        return decodeBody(response) { it.json<SnapshotListResponse>().result }
     }
 
     override suspend fun deleteStorageSnapshot(snapshotName: String, wait: Boolean) {
@@ -1048,7 +1046,7 @@ internal class RestQdrantTransport(
     }
 
     private suspend fun timedOutWaiting(response: HttpResponse): Boolean {
-        val result = decodeBody(response) { it.body<JsonObject>() }["result"]
+        val result = decodeBody(response) { it.json<JsonObject>() }["result"]
         val updates = result as? JsonArray ?: listOfNotNull(result)
         return updates.any { ((it as? JsonObject)?.get("status") as? JsonPrimitive)?.content == "wait_timeout" }
     }

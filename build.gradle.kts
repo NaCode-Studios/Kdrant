@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.dokka)
     alias(libs.plugins.dokka.javadoc) apply false
     alias(libs.plugins.maven.publish) apply false
+    alias(libs.plugins.cyclonedx) apply false
     alias(libs.plugins.binary.compatibility.validator)
     alias(libs.plugins.ktlint) apply false
     alias(libs.plugins.detekt) apply false
@@ -66,6 +67,42 @@ subprojects {
             }
         }
         tasks.named("check") { dependsOn(verifyPublishedDescription) }
+    }
+}
+
+// The dependency stack of every artifact, as a file. A library that argues from its dependencies should be
+// able to hand them over, and a consumer whose procurement asks for an SBOM otherwise builds one from a POM.
+// The release attaches what `sbom` writes; see release.yml.
+val sbom = tasks.register<Sync>("sbom") {
+    description = "Writes a CycloneDX SBOM for each published module and binary to build/sbom."
+    group = "build"
+    into(layout.buildDirectory.dir("sbom"))
+}
+subprojects {
+    val shipsBinaries = name in setOf("kdrant-cli", "kdrant-mcp")
+    val describe = Action<Plugin<*>> {
+        apply(plugin = "org.cyclonedx.bom")
+        val document = tasks.named<org.cyclonedx.gradle.CyclonedxDirectTask>("cyclonedxDirectBom") {
+            // What ships, on every target it ships for: the JVM classpath and the klibs a native binary links.
+            // Tests and build tools are not in the artifact, so they are not in its SBOM.
+            includeConfigs.set(listOf("runtimeClasspath", "jvmRuntimeClasspath", ".*CompileKlibraries"))
+            skipConfigs.set(listOf(".*[tT]est.*"))
+            includeBuildEnvironment.set(false)
+            projectType.set(
+                if (shipsBinaries) {
+                    org.cyclonedx.model.Component.Type.APPLICATION
+                } else {
+                    org.cyclonedx.model.Component.Type.LIBRARY
+                },
+            )
+        }
+        val fileName = "$name-$version.cdx.json"
+        sbom.configure { from(document.flatMap { it.jsonOutput }) { rename { fileName } } }
+    }
+    if (shipsBinaries) {
+        plugins.withId("org.jetbrains.kotlin.multiplatform", describe)
+    } else {
+        plugins.withId("com.vanniktech.maven.publish", describe)
     }
 }
 

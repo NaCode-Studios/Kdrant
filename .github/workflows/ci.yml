@@ -85,6 +85,11 @@ jobs:
         if: matrix.java == '17'
         run: ./gradlew :benchmarks:compileJmhKotlin --no-daemon --stacktrace
 
+      # A release step nobody runs before the tag is the one that fails on the tag.
+      - name: Write the SBOMs
+        if: matrix.java == '17'
+        run: ./gradlew sbom --no-daemon --stacktrace
+
       - name: Coverage (Kover)
         if: matrix.java == '17'
         run: ./gradlew koverXmlReport koverHtmlReport koverVerify --no-daemon --stacktrace

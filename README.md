@@ -63,9 +63,9 @@ configured, Kdrant can send the text and the model name and let the server produ
 **Every operation is a `suspend` function or a `Flow`.** Cancellation and timeouts are cooperative and
 `CancellationException` always propagates, so a request abandoned by a caller is a request that stops.
 
-**The default engine costs no gRPC stack.** REST on Ktor and kotlinx-serialization adds roughly 3 to 5 MB;
-protobuf, Netty and grpc-java reach your classpath only if you ask for `kdrant-transport-grpc` by name,
-and a build that does not ask is checked on every commit rather than trusted.
+**The default engine costs no gRPC stack.** It is REST on Ktor and kotlinx-serialization. Protobuf, Netty
+and grpc-java reach your classpath only if you ask for `kdrant-transport-grpc` by name, and every build
+checks that they did not. What the two stacks weigh is in the table below, measured.
 
 **Failures are a sealed hierarchy you can handle exhaustively**, identically over either engine, and
 every one of them says whether the same request could succeed later. A degraded cluster reports itself
@@ -77,13 +77,15 @@ per engine, and why the same code sends a request from iOS, Linux and Windows as
 
 ### Compared with the official client
 
-Dependency stacks verified against `io.qdrant:client:1.18.3`.
+Compared with `io.qdrant:client:1.20.0`. The classpath row is written by
+`./gradlew :benchmarks:updateFootprint`, which resolves both and adds up the jars, and every build fails if
+either has moved by more than 5% since.
 
 | | Kdrant (`kdrant-transport-rest`) | Official `io.qdrant:client` |
 | --- | --- | --- |
 | Wire protocol | REST/HTTP over Ktor CIO | gRPC (HTTP/2) |
 | Heavy dependencies | none, pure Kotlin (Ktor + kotlinx) | `grpc-netty-shaded` (bundled Netty), `grpc-protobuf`/`grpc-stub`, `protobuf-java`, Guava, slf4j |
-| Approximate added footprint | 3 to 5 MB | 15 to 20 MB of transitive jars, shaded Netty about 9 MB alone |
+| Runtime classpath, the client included | <!-- footprint:kdrant --> 9.7 MB in 25 jars, 3.4 MB of it the Kotlin standard library and coroutines | <!-- footprint:official --> 25.8 MB in 23 jars, 10.9 MB of it shaded Netty |
 | API style | `suspend` functions and `Flow`, type-safe DSL | `ListenableFuture<T>`, protobuf builders |
 | Models | `kotlinx-serialization` data classes | generated protobuf messages |
 | GraalVM native image | a cold process answers a search in **single-digit milliseconds** from a 42 MB static binary, measured and bounded on every push | needs gRPC, Netty and protobuf native configuration you write and maintain |
