@@ -50,6 +50,7 @@ import dev.kdrant.model.ShardKey
 import dev.kdrant.model.SharedIndexing
 import dev.kdrant.model.SnapshotDescription
 import dev.kdrant.model.SnapshotPriority
+import dev.kdrant.model.UpdateCollectionRequest
 import dev.kdrant.model.UpsertCondition
 import dev.kdrant.model.VectorParams
 import dev.kdrant.model.VectorsConfig
@@ -84,6 +85,13 @@ internal class DefaultQdrantClient(
         configure: CreateCollectionBuilder.() -> Unit,
     ) {
         val request = CreateCollectionBuilder().apply(configure).build()
+        transport.createCollection(name, request)
+    }
+
+    override suspend fun createCollection(name: String, request: CreateCollectionRequest) {
+        require(request.vectors != null || !request.sparseVectors.isNullOrEmpty()) {
+            "a collection needs at least one vector, and this request has neither vectors nor sparse vectors"
+        }
         transport.createCollection(name, request)
     }
 
@@ -147,6 +155,10 @@ internal class DefaultQdrantClient(
 
     override suspend fun updateCollection(name: String, configure: UpdateCollectionBuilder.() -> Unit) {
         transport.updateCollection(name, UpdateCollectionBuilder().apply(configure).build())
+    }
+
+    override suspend fun updateCollection(name: String, request: UpdateCollectionRequest) {
+        transport.updateCollection(name, request)
     }
 
     override suspend fun deleteCollection(name: String) {

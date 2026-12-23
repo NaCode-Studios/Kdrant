@@ -19,6 +19,7 @@ import dev.kdrant.model.CollectionClusterInfo
 import dev.kdrant.model.CollectionDescription
 import dev.kdrant.model.CollectionInfo
 import dev.kdrant.model.CollectionOptimizations
+import dev.kdrant.model.CreateCollectionRequest
 import dev.kdrant.model.DeleteSelector
 import dev.kdrant.model.FacetHit
 import dev.kdrant.model.NamedVectorConfig
@@ -44,6 +45,7 @@ import dev.kdrant.model.ShardKey
 import dev.kdrant.model.SharedIndexing
 import dev.kdrant.model.SnapshotDescription
 import dev.kdrant.model.SnapshotPriority
+import dev.kdrant.model.UpdateCollectionRequest
 import dev.kdrant.model.UpsertCondition
 import dev.kdrant.model.WithLookup
 import dev.kdrant.model.WithPayload
@@ -99,6 +101,9 @@ public interface QdrantClient : AutoCloseable {
      */
     public suspend fun createCollection(name: String, configure: CreateCollectionBuilder.() -> Unit)
 
+    /** Create a collection from a [request] built elsewhere, such as one read from a file. */
+    public suspend fun createCollection(name: String, request: CreateCollectionRequest)
+
     /**
      * Create the collection if it is missing, and otherwise check that the one already there is the one
      * asked for — the primitive a rerunnable bootstrap script needs.
@@ -132,6 +137,9 @@ public interface QdrantClient : AutoCloseable {
      * ```
      */
     public suspend fun updateCollection(name: String, configure: UpdateCollectionBuilder.() -> Unit)
+
+    /** Update a collection from a [request] built elsewhere. A setting it leaves null is left unchanged. */
+    public suspend fun updateCollection(name: String, request: UpdateCollectionRequest)
 
     /**
      * Delete a collection. Deleting a collection that does not exist is a no-op on the server.

@@ -53,6 +53,20 @@ say "recall"
 echo '[[1,0,0,0],[0,1,0,0]]' > "$OUT/cli-queries.json"
 "$BINARY" recall cli-source --k 1 --ef 16 --queries "$OUT/cli-queries.json" --min 1
 
+say "plan and apply"
+echo '{"vectors":{"size":4,"distance":"Dot"},"hnsw_config":{"m":24},"payload_indexes":{"lang":"keyword"}}' > "$OUT/cli-declared.json"
+if "$BINARY" plan cli-source "$OUT/cli-declared.json"; then
+  echo "::error::plan found no difference where there are two"; exit 1
+fi
+"$BINARY" apply cli-source "$OUT/cli-declared.json"
+"$BINARY" plan cli-source "$OUT/cli-declared.json"
+echo '{"vectors":{"size":8,"distance":"Dot"}}' > "$OUT/cli-refused.json"
+if "$BINARY" apply cli-source "$OUT/cli-refused.json"; then
+  echo "::error::apply reported success for a vector size it cannot change"; exit 1
+fi
+"$BINARY" apply cli-declared "$OUT/cli-declared.json"
+"$BINARY" collection delete cli-declared --yes
+
 say "migrate"
 "$BINARY" migrate cli-source cli-target --checkpoint "$OUT/cli.checkpoint"
 "$BINARY" scroll cli-target --limit 5

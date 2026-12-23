@@ -47,6 +47,8 @@ internal suspend fun run(
                 // Like health, these two answer a question, and the exit code is the answer.
                 "check-filter" -> return Checks.filter(client, arguments, files, out)
                 "recall" -> return Checks.recall(client, arguments, files, out)
+                "plan" -> return Declarations.plan(client, arguments, files, out)
+                "apply" -> return Declarations.apply(client, arguments, files, out)
                 "snapshot" -> Commands.snapshot(client, arguments, files, out)
                 "storage-snapshot" -> Commands.storageSnapshot(client, arguments, files, out)
                 "migrate" -> Commands.migrate(client, arguments, files, out)

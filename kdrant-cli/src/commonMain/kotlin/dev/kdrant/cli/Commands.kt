@@ -379,6 +379,8 @@ internal object Commands {
           kdrant check-filter <collection> '<filter as JSON>' | --file FILE
           kdrant recall <collection> [--sample N | --queries FILE] [--k N] [--ef N]
                                      [--using VECTOR] [--min R]
+          kdrant plan <collection> <file>
+          kdrant apply <collection> <file>
           kdrant snapshot create <collection> [--shard N]
           kdrant snapshot list <collection> [--shard N]
           kdrant snapshot download <collection> <snapshot> [--shard N] [--out FILE]
@@ -410,6 +412,15 @@ internal object Commands {
         true top k the index found. It searches by --sample stored points picked at random, 100 unless
         told otherwise, or by the vectors of --queries, a file holding a JSON array of arrays. With --min
         it exits 1 below that recall. The exact half reads the whole collection once per query.
+
+        plan compares a collection with a file that declares it and changes nothing: the JSON body
+        Qdrant takes to create a collection, plus payload_indexes, an object from field to index. Only
+        what the file contains is compared. It exits 1 when something differs, or when the collection is
+        not there.
+
+        apply creates the collection, or makes the changes Qdrant can make in place, then reads it back.
+        A change that needs the points copied or embedded again is refused with the reason, and what the
+        file does not mention is never removed. It exits 1 when anything is still different.
 
         --shard scopes a snapshot action to one shard, which is how a snapshot of a sharded collection
         is taken and recovered. storage-snapshot is the whole node, which is what a full restore uses.
