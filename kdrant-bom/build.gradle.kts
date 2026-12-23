@@ -27,6 +27,7 @@ dependencies {
         api("io.github.nacode-studios:kdrant-migrate-jvm:${project.version}")
         api("io.github.nacode-studios:kdrant-inmemory:${project.version}")
         api("io.github.nacode-studios:kdrant-inmemory-jvm:${project.version}")
+        api("io.github.nacode-studios:kdrant-ksp:${project.version}")
     }
 }
 

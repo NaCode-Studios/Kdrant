@@ -10,6 +10,21 @@ open annotation class dev.kdrant.internal/InternalKdrantApi : kotlin/Annotation 
     constructor <init>() // dev.kdrant.internal/InternalKdrantApi.<init>|<init>(){}[0]
 }
 
+open annotation class dev.kdrant.payload/Indexed : kotlin/Annotation { // dev.kdrant.payload/Indexed|null[0]
+    constructor <init>(dev.kdrant.payload/IndexType = ..., kotlin/Boolean = ..., kotlin/Boolean = ...) // dev.kdrant.payload/Indexed.<init>|<init>(dev.kdrant.payload.IndexType;kotlin.Boolean;kotlin.Boolean){}[0]
+
+    final val principal // dev.kdrant.payload/Indexed.principal|{}principal[0]
+        final fun <get-principal>(): kotlin/Boolean // dev.kdrant.payload/Indexed.principal.<get-principal>|<get-principal>(){}[0]
+    final val tenant // dev.kdrant.payload/Indexed.tenant|{}tenant[0]
+        final fun <get-tenant>(): kotlin/Boolean // dev.kdrant.payload/Indexed.tenant.<get-tenant>|<get-tenant>(){}[0]
+    final val type // dev.kdrant.payload/Indexed.type|{}type[0]
+        final fun <get-type>(): dev.kdrant.payload/IndexType // dev.kdrant.payload/Indexed.type.<get-type>|<get-type>(){}[0]
+}
+
+open annotation class dev.kdrant.payload/TypedPayload : kotlin/Annotation { // dev.kdrant.payload/TypedPayload|null[0]
+    constructor <init>() // dev.kdrant.payload/TypedPayload.<init>|<init>(){}[0]
+}
+
 open annotation class dev.kdrant/KdrantDsl : kotlin/Annotation { // dev.kdrant/KdrantDsl|null[0]
     constructor <init>() // dev.kdrant/KdrantDsl.<init>|<init>(){}[0]
 }
@@ -632,6 +647,20 @@ final enum class dev.kdrant.model/WriteOrdering : kotlin/Enum<dev.kdrant.model/W
 
     final fun valueOf(kotlin/String): dev.kdrant.model/WriteOrdering // dev.kdrant.model/WriteOrdering.valueOf|valueOf#static(kotlin.String){}[0]
     final fun values(): kotlin/Array<dev.kdrant.model/WriteOrdering> // dev.kdrant.model/WriteOrdering.values|values#static(){}[0]
+}
+
+final enum class dev.kdrant.payload/IndexType : kotlin/Enum<dev.kdrant.payload/IndexType> { // dev.kdrant.payload/IndexType|null[0]
+    enum entry BY_PROPERTY // dev.kdrant.payload/IndexType.BY_PROPERTY|null[0]
+    enum entry DATETIME // dev.kdrant.payload/IndexType.DATETIME|null[0]
+    enum entry KEYWORD // dev.kdrant.payload/IndexType.KEYWORD|null[0]
+    enum entry TEXT // dev.kdrant.payload/IndexType.TEXT|null[0]
+    enum entry UUID // dev.kdrant.payload/IndexType.UUID|null[0]
+
+    final val entries // dev.kdrant.payload/IndexType.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<dev.kdrant.payload/IndexType> // dev.kdrant.payload/IndexType.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): dev.kdrant.payload/IndexType // dev.kdrant.payload/IndexType.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<dev.kdrant.payload/IndexType> // dev.kdrant.payload/IndexType.values|values#static(){}[0]
 }
 
 abstract interface dev.kdrant.transport/QdrantTransport : kotlin/AutoCloseable { // dev.kdrant.transport/QdrantTransport|null[0]
@@ -3353,6 +3382,11 @@ sealed interface dev.kdrant.model/WithVector { // dev.kdrant.model/WithVector|nu
     }
 }
 
+sealed interface dev.kdrant.payload/RangeKey { // dev.kdrant.payload/RangeKey|null[0]
+    abstract val path // dev.kdrant.payload/RangeKey.path|{}path[0]
+        abstract fun <get-path>(): kotlin/String // dev.kdrant.payload/RangeKey.path.<get-path>|<get-path>(){}[0]
+}
+
 sealed interface dev.kdrant/TrustAnchors { // dev.kdrant/TrustAnchors|null[0]
     final class Pem : dev.kdrant/TrustAnchors { // dev.kdrant/TrustAnchors.Pem|null[0]
         constructor <init>(kotlin/String) // dev.kdrant/TrustAnchors.Pem.<init>|<init>(kotlin.String){}[0]
@@ -3387,6 +3421,14 @@ sealed interface dev.kdrant/TrustAnchors { // dev.kdrant/TrustAnchors|null[0]
     }
 }
 
+abstract class dev.kdrant.payload/PayloadKeys { // dev.kdrant.payload/PayloadKeys|null[0]
+    constructor <init>(kotlin/String) // dev.kdrant.payload/PayloadKeys.<init>|<init>(kotlin.String){}[0]
+
+    final fun at(kotlin/String): kotlin/String // dev.kdrant.payload/PayloadKeys.at|at(kotlin.String){}[0]
+    final fun path(): kotlin/String // dev.kdrant.payload/PayloadKeys.path|path(){}[0]
+    open fun indexes(): kotlin.collections/Map<kotlin/String, dev.kdrant.model/PayloadIndexParams> // dev.kdrant.payload/PayloadKeys.indexes|indexes(){}[0]
+}
+
 final class <#A: kotlin/Any?> dev.kdrant/Hit { // dev.kdrant/Hit|null[0]
     constructor <init>(dev.kdrant.model/PointId, kotlin/Float, #A?) // dev.kdrant/Hit.<init>|<init>(dev.kdrant.model.PointId;kotlin.Float;1:0?){}[0]
 
@@ -3404,6 +3446,10 @@ final class <#A: kotlin/Any?> dev.kdrant/Hit { // dev.kdrant/Hit|null[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // dev.kdrant/Hit.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // dev.kdrant/Hit.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // dev.kdrant/Hit.toString|toString(){}[0]
+}
+
+final class <#A: kotlin/Number> dev.kdrant.payload/IntegerKey : dev.kdrant.payload/MatchKey<#A>, dev.kdrant.payload/RangeKey { // dev.kdrant.payload/IntegerKey|null[0]
+    constructor <init>(kotlin/String) // dev.kdrant.payload/IntegerKey.<init>|<init>(kotlin.String){}[0]
 }
 
 final class dev.kdrant.dsl/BatchSearchBuilder { // dev.kdrant.dsl/BatchSearchBuilder|null[0]
@@ -3450,35 +3496,61 @@ final class dev.kdrant.dsl/BoolIndexBuilder { // dev.kdrant.dsl/BoolIndexBuilder
 final class dev.kdrant.dsl/ClauseBuilder { // dev.kdrant.dsl/ClauseBuilder|null[0]
     constructor <init>() // dev.kdrant.dsl/ClauseBuilder.<init>|<init>(){}[0]
 
+    final fun (dev.kdrant.payload/DatetimeKey).gt(kotlin.time/Instant) // dev.kdrant.dsl/ClauseBuilder.gt|gt@dev.kdrant.payload.DatetimeKey(kotlin.time.Instant){}[0]
+    final fun (dev.kdrant.payload/DatetimeKey).gte(kotlin.time/Instant) // dev.kdrant.dsl/ClauseBuilder.gte|gte@dev.kdrant.payload.DatetimeKey(kotlin.time.Instant){}[0]
+    final fun (dev.kdrant.payload/DatetimeKey).lt(kotlin.time/Instant) // dev.kdrant.dsl/ClauseBuilder.lt|lt@dev.kdrant.payload.DatetimeKey(kotlin.time.Instant){}[0]
+    final fun (dev.kdrant.payload/DatetimeKey).lte(kotlin.time/Instant) // dev.kdrant.dsl/ClauseBuilder.lte|lte@dev.kdrant.payload.DatetimeKey(kotlin.time.Instant){}[0]
+    final fun (dev.kdrant.payload/RangeKey).gt(kotlin/Number) // dev.kdrant.dsl/ClauseBuilder.gt|gt@dev.kdrant.payload.RangeKey(kotlin.Number){}[0]
+    final fun (dev.kdrant.payload/RangeKey).gte(kotlin/Number) // dev.kdrant.dsl/ClauseBuilder.gte|gte@dev.kdrant.payload.RangeKey(kotlin.Number){}[0]
+    final fun (dev.kdrant.payload/RangeKey).lt(kotlin/Number) // dev.kdrant.dsl/ClauseBuilder.lt|lt@dev.kdrant.payload.RangeKey(kotlin.Number){}[0]
+    final fun (dev.kdrant.payload/RangeKey).lte(kotlin/Number) // dev.kdrant.dsl/ClauseBuilder.lte|lte@dev.kdrant.payload.RangeKey(kotlin.Number){}[0]
     final fun (kotlin/String).between(kotlin.ranges/ClosedFloatingPointRange<kotlin/Double>) // dev.kdrant.dsl/ClauseBuilder.between|between@kotlin.String(kotlin.ranges.ClosedFloatingPointRange<kotlin.Double>){}[0]
     final fun (kotlin/String).eq(kotlin/Any) // dev.kdrant.dsl/ClauseBuilder.eq|eq@kotlin.String(kotlin.Any){}[0]
     final fun (kotlin/String).gt(kotlin/Number) // dev.kdrant.dsl/ClauseBuilder.gt|gt@kotlin.String(kotlin.Number){}[0]
     final fun (kotlin/String).gte(kotlin/Number) // dev.kdrant.dsl/ClauseBuilder.gte|gte@kotlin.String(kotlin.Number){}[0]
     final fun (kotlin/String).lt(kotlin/Number) // dev.kdrant.dsl/ClauseBuilder.lt|lt@kotlin.String(kotlin.Number){}[0]
     final fun (kotlin/String).lte(kotlin/Number) // dev.kdrant.dsl/ClauseBuilder.lte|lte@kotlin.String(kotlin.Number){}[0]
+    final fun <#A1: kotlin/Any> (dev.kdrant.payload/MatchKey<#A1>).eq(#A1) // dev.kdrant.dsl/ClauseBuilder.eq|eq@dev.kdrant.payload.MatchKey<0:0>(0:0){0§<kotlin.Any>}[0]
+    final fun <#A1: kotlin/Any> matchAny(dev.kdrant.payload/MatchKey<#A1>, kotlin.collections/Collection<#A1>) // dev.kdrant.dsl/ClauseBuilder.matchAny|matchAny(dev.kdrant.payload.MatchKey<0:0>;kotlin.collections.Collection<0:0>){0§<kotlin.Any>}[0]
+    final fun <#A1: kotlin/Any> matchAny(dev.kdrant.payload/MatchKey<#A1>, kotlin/Array<out #A1>...) // dev.kdrant.dsl/ClauseBuilder.matchAny|matchAny(dev.kdrant.payload.MatchKey<0:0>;kotlin.Array<out|0:0>...){0§<kotlin.Any>}[0]
+    final fun <#A1: kotlin/Any> matchExcept(dev.kdrant.payload/MatchKey<#A1>, kotlin.collections/Collection<#A1>) // dev.kdrant.dsl/ClauseBuilder.matchExcept|matchExcept(dev.kdrant.payload.MatchKey<0:0>;kotlin.collections.Collection<0:0>){0§<kotlin.Any>}[0]
+    final fun <#A1: kotlin/Any> matchExcept(dev.kdrant.payload/MatchKey<#A1>, kotlin/Array<out #A1>...) // dev.kdrant.dsl/ClauseBuilder.matchExcept|matchExcept(dev.kdrant.payload.MatchKey<0:0>;kotlin.Array<out|0:0>...){0§<kotlin.Any>}[0]
+    final fun <#A1: kotlin/Comparable<#A1> & kotlin/Number> (dev.kdrant.payload/RangeKey).between(kotlin.ranges/ClosedRange<#A1>) // dev.kdrant.dsl/ClauseBuilder.between|between@dev.kdrant.payload.RangeKey(kotlin.ranges.ClosedRange<0:0>){0§<kotlin.Number&kotlin.Comparable<0:0>>}[0]
     final fun datetimeRange(kotlin/String, kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ...) // dev.kdrant.dsl/ClauseBuilder.datetimeRange|datetimeRange(kotlin.String;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?){}[0]
     final fun filter(kotlin/Function1<dev.kdrant.dsl/FilterBuilder, kotlin/Unit>) // dev.kdrant.dsl/ClauseBuilder.filter|filter(kotlin.Function1<dev.kdrant.dsl.FilterBuilder,kotlin.Unit>){}[0]
+    final fun geoBoundingBox(dev.kdrant.payload/GeoKey, dev.kdrant.model/GeoPoint, dev.kdrant.model/GeoPoint) // dev.kdrant.dsl/ClauseBuilder.geoBoundingBox|geoBoundingBox(dev.kdrant.payload.GeoKey;dev.kdrant.model.GeoPoint;dev.kdrant.model.GeoPoint){}[0]
     final fun geoBoundingBox(kotlin/String, dev.kdrant.model/GeoPoint, dev.kdrant.model/GeoPoint) // dev.kdrant.dsl/ClauseBuilder.geoBoundingBox|geoBoundingBox(kotlin.String;dev.kdrant.model.GeoPoint;dev.kdrant.model.GeoPoint){}[0]
+    final fun geoPolygon(dev.kdrant.payload/GeoKey, kotlin.collections/List<dev.kdrant.model/GeoPoint>, kotlin.collections/List<kotlin.collections/List<dev.kdrant.model/GeoPoint>> = ...) // dev.kdrant.dsl/ClauseBuilder.geoPolygon|geoPolygon(dev.kdrant.payload.GeoKey;kotlin.collections.List<dev.kdrant.model.GeoPoint>;kotlin.collections.List<kotlin.collections.List<dev.kdrant.model.GeoPoint>>){}[0]
     final fun geoPolygon(kotlin/String, kotlin.collections/List<dev.kdrant.model/GeoPoint>, kotlin.collections/List<kotlin.collections/List<dev.kdrant.model/GeoPoint>> = ...) // dev.kdrant.dsl/ClauseBuilder.geoPolygon|geoPolygon(kotlin.String;kotlin.collections.List<dev.kdrant.model.GeoPoint>;kotlin.collections.List<kotlin.collections.List<dev.kdrant.model.GeoPoint>>){}[0]
+    final fun geoRadius(dev.kdrant.payload/GeoKey, dev.kdrant.model/GeoPoint, kotlin/Double) // dev.kdrant.dsl/ClauseBuilder.geoRadius|geoRadius(dev.kdrant.payload.GeoKey;dev.kdrant.model.GeoPoint;kotlin.Double){}[0]
     final fun geoRadius(kotlin/String, dev.kdrant.model/GeoPoint, kotlin/Double) // dev.kdrant.dsl/ClauseBuilder.geoRadius|geoRadius(kotlin.String;dev.kdrant.model.GeoPoint;kotlin.Double){}[0]
     final fun hasId(kotlin.collections/List<dev.kdrant.model/PointId>) // dev.kdrant.dsl/ClauseBuilder.hasId|hasId(kotlin.collections.List<dev.kdrant.model.PointId>){}[0]
     final fun hasId(kotlin/Array<out dev.kdrant.model/PointId>...) // dev.kdrant.dsl/ClauseBuilder.hasId|hasId(kotlin.Array<out|dev.kdrant.model.PointId>...){}[0]
     final fun hasVector(kotlin/String) // dev.kdrant.dsl/ClauseBuilder.hasVector|hasVector(kotlin.String){}[0]
+    final fun isEmpty(dev.kdrant.payload/PayloadKey) // dev.kdrant.dsl/ClauseBuilder.isEmpty|isEmpty(dev.kdrant.payload.PayloadKey){}[0]
     final fun isEmpty(kotlin/String) // dev.kdrant.dsl/ClauseBuilder.isEmpty|isEmpty(kotlin.String){}[0]
+    final fun isNull(dev.kdrant.payload/PayloadKey) // dev.kdrant.dsl/ClauseBuilder.isNull|isNull(dev.kdrant.payload.PayloadKey){}[0]
     final fun isNull(kotlin/String) // dev.kdrant.dsl/ClauseBuilder.isNull|isNull(kotlin.String){}[0]
     final fun match(kotlin/String, kotlin/Any) // dev.kdrant.dsl/ClauseBuilder.match|match(kotlin.String;kotlin.Any){}[0]
     final fun matchAny(kotlin/String, kotlin.collections/Collection<kotlin/Any>) // dev.kdrant.dsl/ClauseBuilder.matchAny|matchAny(kotlin.String;kotlin.collections.Collection<kotlin.Any>){}[0]
     final fun matchAny(kotlin/String, kotlin/Array<out kotlin/Any>...) // dev.kdrant.dsl/ClauseBuilder.matchAny|matchAny(kotlin.String;kotlin.Array<out|kotlin.Any>...){}[0]
     final fun matchExcept(kotlin/String, kotlin.collections/Collection<kotlin/Any>) // dev.kdrant.dsl/ClauseBuilder.matchExcept|matchExcept(kotlin.String;kotlin.collections.Collection<kotlin.Any>){}[0]
     final fun matchExcept(kotlin/String, kotlin/Array<out kotlin/Any>...) // dev.kdrant.dsl/ClauseBuilder.matchExcept|matchExcept(kotlin.String;kotlin.Array<out|kotlin.Any>...){}[0]
+    final fun matchPhrase(dev.kdrant.payload/StringKey, kotlin/String) // dev.kdrant.dsl/ClauseBuilder.matchPhrase|matchPhrase(dev.kdrant.payload.StringKey;kotlin.String){}[0]
     final fun matchPhrase(kotlin/String, kotlin/String) // dev.kdrant.dsl/ClauseBuilder.matchPhrase|matchPhrase(kotlin.String;kotlin.String){}[0]
+    final fun matchPrefix(dev.kdrant.payload/StringKey, kotlin/String) // dev.kdrant.dsl/ClauseBuilder.matchPrefix|matchPrefix(dev.kdrant.payload.StringKey;kotlin.String){}[0]
     final fun matchPrefix(kotlin/String, kotlin/String) // dev.kdrant.dsl/ClauseBuilder.matchPrefix|matchPrefix(kotlin.String;kotlin.String){}[0]
+    final fun matchSubstring(dev.kdrant.payload/StringKey, kotlin/String) // dev.kdrant.dsl/ClauseBuilder.matchSubstring|matchSubstring(dev.kdrant.payload.StringKey;kotlin.String){}[0]
     final fun matchSubstring(kotlin/String, kotlin/String) // dev.kdrant.dsl/ClauseBuilder.matchSubstring|matchSubstring(kotlin.String;kotlin.String){}[0]
+    final fun matchText(dev.kdrant.payload/StringKey, kotlin/String) // dev.kdrant.dsl/ClauseBuilder.matchText|matchText(dev.kdrant.payload.StringKey;kotlin.String){}[0]
     final fun matchText(kotlin/String, kotlin/String) // dev.kdrant.dsl/ClauseBuilder.matchText|matchText(kotlin.String;kotlin.String){}[0]
+    final fun matchTextAny(dev.kdrant.payload/StringKey, kotlin/String) // dev.kdrant.dsl/ClauseBuilder.matchTextAny|matchTextAny(dev.kdrant.payload.StringKey;kotlin.String){}[0]
     final fun matchTextAny(kotlin/String, kotlin/String) // dev.kdrant.dsl/ClauseBuilder.matchTextAny|matchTextAny(kotlin.String;kotlin.String){}[0]
+    final fun nested(dev.kdrant.payload/PayloadKeys, kotlin/Function1<dev.kdrant.dsl/FilterBuilder, kotlin/Unit>) // dev.kdrant.dsl/ClauseBuilder.nested|nested(dev.kdrant.payload.PayloadKeys;kotlin.Function1<dev.kdrant.dsl.FilterBuilder,kotlin.Unit>){}[0]
     final fun nested(kotlin/String, kotlin/Function1<dev.kdrant.dsl/FilterBuilder, kotlin/Unit>) // dev.kdrant.dsl/ClauseBuilder.nested|nested(kotlin.String;kotlin.Function1<dev.kdrant.dsl.FilterBuilder,kotlin.Unit>){}[0]
     final fun range(kotlin/String, kotlin/Number? = ..., kotlin/Number? = ..., kotlin/Number? = ..., kotlin/Number? = ...) // dev.kdrant.dsl/ClauseBuilder.range|range(kotlin.String;kotlin.Number?;kotlin.Number?;kotlin.Number?;kotlin.Number?){}[0]
     final fun slice(kotlin/Int, kotlin/Int) // dev.kdrant.dsl/ClauseBuilder.slice|slice(kotlin.Int;kotlin.Int){}[0]
+    final fun valuesCount(dev.kdrant.payload/PayloadKey, kotlin/Int? = ..., kotlin/Int? = ..., kotlin/Int? = ..., kotlin/Int? = ...) // dev.kdrant.dsl/ClauseBuilder.valuesCount|valuesCount(dev.kdrant.payload.PayloadKey;kotlin.Int?;kotlin.Int?;kotlin.Int?;kotlin.Int?){}[0]
     final fun valuesCount(kotlin/String, kotlin/Int? = ..., kotlin/Int? = ..., kotlin/Int? = ..., kotlin/Int? = ...) // dev.kdrant.dsl/ClauseBuilder.valuesCount|valuesCount(kotlin.String;kotlin.Int?;kotlin.Int?;kotlin.Int?;kotlin.Int?){}[0]
 }
 
@@ -7174,6 +7246,26 @@ final class dev.kdrant.model/WithLookup { // dev.kdrant.model/WithLookup|null[0]
     }
 }
 
+final class dev.kdrant.payload/BooleanKey : dev.kdrant.payload/MatchKey<kotlin/Boolean> { // dev.kdrant.payload/BooleanKey|null[0]
+    constructor <init>(kotlin/String) // dev.kdrant.payload/BooleanKey.<init>|<init>(kotlin.String){}[0]
+}
+
+final class dev.kdrant.payload/DatetimeKey : dev.kdrant.payload/PayloadKey { // dev.kdrant.payload/DatetimeKey|null[0]
+    constructor <init>(kotlin/String) // dev.kdrant.payload/DatetimeKey.<init>|<init>(kotlin.String){}[0]
+}
+
+final class dev.kdrant.payload/DecimalKey : dev.kdrant.payload/PayloadKey, dev.kdrant.payload/RangeKey { // dev.kdrant.payload/DecimalKey|null[0]
+    constructor <init>(kotlin/String) // dev.kdrant.payload/DecimalKey.<init>|<init>(kotlin.String){}[0]
+}
+
+final class dev.kdrant.payload/GeoKey : dev.kdrant.payload/PayloadKey { // dev.kdrant.payload/GeoKey|null[0]
+    constructor <init>(kotlin/String) // dev.kdrant.payload/GeoKey.<init>|<init>(kotlin.String){}[0]
+}
+
+final class dev.kdrant.payload/StringKey : dev.kdrant.payload/MatchKey<kotlin/String> { // dev.kdrant.payload/StringKey|null[0]
+    constructor <init>(kotlin/String) // dev.kdrant.payload/StringKey.<init>|<init>(kotlin.String){}[0]
+}
+
 final class dev.kdrant/IndexGap { // dev.kdrant/IndexGap|null[0]
     constructor <init>(kotlin/String, kotlin/String, kotlin/String?, kotlin.collections/List<dev.kdrant.model/PayloadIndexParams>) // dev.kdrant/IndexGap.<init>|<init>(kotlin.String;kotlin.String;kotlin.String?;kotlin.collections.List<dev.kdrant.model.PayloadIndexParams>){}[0]
 
@@ -7325,6 +7417,21 @@ final class dev.kdrant/RecallReport { // dev.kdrant/RecallReport|null[0]
     final fun toString(): kotlin/String // dev.kdrant/RecallReport.toString|toString(){}[0]
 }
 
+open class <#A: kotlin/Any> dev.kdrant.payload/MatchKey : dev.kdrant.payload/PayloadKey { // dev.kdrant.payload/MatchKey|null[0]
+    constructor <init>(kotlin/String, kotlin/Function1<#A, kotlinx.serialization.json/JsonPrimitive>) // dev.kdrant.payload/MatchKey.<init>|<init>(kotlin.String;kotlin.Function1<1:0,kotlinx.serialization.json.JsonPrimitive>){}[0]
+}
+
+open class dev.kdrant.payload/PayloadKey { // dev.kdrant.payload/PayloadKey|null[0]
+    constructor <init>(kotlin/String) // dev.kdrant.payload/PayloadKey.<init>|<init>(kotlin.String){}[0]
+
+    final val path // dev.kdrant.payload/PayloadKey.path|{}path[0]
+        final fun <get-path>(): kotlin/String // dev.kdrant.payload/PayloadKey.path.<get-path>|<get-path>(){}[0]
+
+    open fun equals(kotlin/Any?): kotlin/Boolean // dev.kdrant.payload/PayloadKey.equals|equals(kotlin.Any?){}[0]
+    open fun hashCode(): kotlin/Int // dev.kdrant.payload/PayloadKey.hashCode|hashCode(){}[0]
+    open fun toString(): kotlin/String // dev.kdrant.payload/PayloadKey.toString|toString(){}[0]
+}
+
 sealed class dev.kdrant/KdrantException : kotlin/Exception { // dev.kdrant/KdrantException|null[0]
     open val retryable // dev.kdrant/KdrantException.retryable|{}retryable[0]
         open fun <get-retryable>(): kotlin/Boolean // dev.kdrant/KdrantException.retryable.<get-retryable>|<get-retryable>(){}[0]
@@ -7428,7 +7535,13 @@ final val dev.kdrant.internal/KdrantJson // dev.kdrant.internal/KdrantJson|{}Kdr
 final val dev.kdrant/kdrantJson // dev.kdrant/kdrantJson|{}kdrantJson[0]
     final fun <get-kdrantJson>(): kotlinx.serialization.json/Json // dev.kdrant/kdrantJson.<get-kdrantJson>|<get-kdrantJson>(){}[0]
 
+final fun (dev.kdrant.dsl/ScrollBuilder).dev.kdrant.payload/orderBy(dev.kdrant.payload/DatetimeKey, dev.kdrant.model/Direction? = ..., kotlin.time/Instant? = ...) // dev.kdrant.payload/orderBy|orderBy@dev.kdrant.dsl.ScrollBuilder(dev.kdrant.payload.DatetimeKey;dev.kdrant.model.Direction?;kotlin.time.Instant?){}[0]
+final fun (dev.kdrant.dsl/ScrollBuilder).dev.kdrant.payload/orderBy(dev.kdrant.payload/RangeKey, dev.kdrant.model/Direction? = ..., kotlin/Number? = ...) // dev.kdrant.payload/orderBy|orderBy@dev.kdrant.dsl.ScrollBuilder(dev.kdrant.payload.RangeKey;dev.kdrant.model.Direction?;kotlin.Number?){}[0]
+final fun (dev.kdrant.dsl/SearchBuilder).dev.kdrant.payload/orderBy(dev.kdrant.payload/DatetimeKey, dev.kdrant.model/Direction? = ...) // dev.kdrant.payload/orderBy|orderBy@dev.kdrant.dsl.SearchBuilder(dev.kdrant.payload.DatetimeKey;dev.kdrant.model.Direction?){}[0]
+final fun (dev.kdrant.dsl/SearchBuilder).dev.kdrant.payload/orderBy(dev.kdrant.payload/RangeKey, dev.kdrant.model/Direction? = ...) // dev.kdrant.payload/orderBy|orderBy@dev.kdrant.dsl.SearchBuilder(dev.kdrant.payload.RangeKey;dev.kdrant.model.Direction?){}[0]
 final fun (dev.kdrant.model/CollectionInfo).dev.kdrant/indexGaps(dev.kdrant.model/Filter): kotlin.collections/List<dev.kdrant/IndexGap> // dev.kdrant/indexGaps|indexGaps@dev.kdrant.model.CollectionInfo(dev.kdrant.model.Filter){}[0]
+final fun (dev.kdrant.model/WithPayload.Companion).dev.kdrant.payload/exclude(kotlin/Array<out dev.kdrant.payload/PayloadKey>...): dev.kdrant.model/WithPayload // dev.kdrant.payload/exclude|exclude@dev.kdrant.model.WithPayload.Companion(kotlin.Array<out|dev.kdrant.payload.PayloadKey>...){}[0]
+final fun (dev.kdrant.model/WithPayload.Companion).dev.kdrant.payload/include(kotlin/Array<out dev.kdrant.payload/PayloadKey>...): dev.kdrant.model/WithPayload // dev.kdrant.payload/include|include@dev.kdrant.model.WithPayload.Companion(kotlin.Array<out|dev.kdrant.payload.PayloadKey>...){}[0]
 final fun dev.kdrant.dsl/filter(kotlin/Function1<dev.kdrant.dsl/FilterBuilder, kotlin/Unit>): dev.kdrant.model/Filter // dev.kdrant.dsl/filter|filter(kotlin.Function1<dev.kdrant.dsl.FilterBuilder,kotlin.Unit>){}[0]
 final fun dev.kdrant.dsl/payloadOf(kotlin/Array<out kotlin/Pair<kotlin/String, kotlin/Any?>>...): kotlinx.serialization.json/JsonObject // dev.kdrant.dsl/payloadOf|payloadOf(kotlin.Array<out|kotlin.Pair<kotlin.String,kotlin.Any?>>...){}[0]
 final fun dev.kdrant.internal/namesSomethingElseMissing(kotlin/String?): kotlin/Boolean // dev.kdrant.internal/namesSomethingElseMissing|namesSomethingElseMissing(kotlin.String?){}[0]
@@ -7437,6 +7550,10 @@ final fun dev.kdrant/QdrantClient(dev.kdrant.transport/QdrantTransport): dev.kdr
 final fun dev.kdrant/kdrantConfig(kotlin/String, kotlin/Int, kotlin/Function1<dev.kdrant/KdrantConfigBuilder, kotlin/Unit> = ...): dev.kdrant/KdrantConfig // dev.kdrant/kdrantConfig|kdrantConfig(kotlin.String;kotlin.Int;kotlin.Function1<dev.kdrant.KdrantConfigBuilder,kotlin.Unit>){}[0]
 final inline fun <#A: reified kotlin/Any?> (dev.kdrant.model/Record).dev.kdrant/payloadAs(kotlinx.serialization.json/Json = ...): #A? // dev.kdrant/payloadAs|payloadAs@dev.kdrant.model.Record(kotlinx.serialization.json.Json){0§<kotlin.Any?>}[0]
 final inline fun <#A: reified kotlin/Any?> (dev.kdrant.model/ScoredPoint).dev.kdrant/payloadAs(kotlinx.serialization.json/Json = ...): #A? // dev.kdrant/payloadAs|payloadAs@dev.kdrant.model.ScoredPoint(kotlinx.serialization.json.Json){0§<kotlin.Any?>}[0]
+final suspend fun (dev.kdrant/QdrantClient).dev.kdrant.payload/createPayloadIndexes(kotlin/String, dev.kdrant.payload/PayloadKeys, kotlin/Boolean = ...) // dev.kdrant.payload/createPayloadIndexes|createPayloadIndexes@dev.kdrant.QdrantClient(kotlin.String;dev.kdrant.payload.PayloadKeys;kotlin.Boolean){}[0]
+final suspend fun (dev.kdrant/QdrantClient).dev.kdrant.payload/deletePayload(kotlin/String, dev.kdrant.model/DeleteSelector, kotlin/Array<out dev.kdrant.payload/PayloadKey>..., kotlin/Boolean = ...) // dev.kdrant.payload/deletePayload|deletePayload@dev.kdrant.QdrantClient(kotlin.String;dev.kdrant.model.DeleteSelector;kotlin.Array<out|dev.kdrant.payload.PayloadKey>...;kotlin.Boolean){}[0]
+final suspend fun (dev.kdrant/QdrantClient).dev.kdrant.payload/facet(kotlin/String, dev.kdrant.payload/PayloadKey, kotlin/Int? = ..., kotlin/Boolean = ..., kotlin/Function1<dev.kdrant.dsl/FilterBuilder, kotlin/Unit> = ...): kotlin.collections/List<dev.kdrant.model/FacetHit> // dev.kdrant.payload/facet|facet@dev.kdrant.QdrantClient(kotlin.String;dev.kdrant.payload.PayloadKey;kotlin.Int?;kotlin.Boolean;kotlin.Function1<dev.kdrant.dsl.FilterBuilder,kotlin.Unit>){}[0]
+final suspend fun (dev.kdrant/QdrantClient).dev.kdrant.payload/searchGroups(kotlin/String, dev.kdrant.payload/PayloadKey, kotlin/Int? = ..., kotlin/Int? = ..., dev.kdrant.model/WithLookup? = ..., kotlin/Function1<dev.kdrant.dsl/SearchBuilder, kotlin/Unit>): kotlin.collections/List<dev.kdrant.model/PointGroup> // dev.kdrant.payload/searchGroups|searchGroups@dev.kdrant.QdrantClient(kotlin.String;dev.kdrant.payload.PayloadKey;kotlin.Int?;kotlin.Int?;dev.kdrant.model.WithLookup?;kotlin.Function1<dev.kdrant.dsl.SearchBuilder,kotlin.Unit>){}[0]
 final suspend fun (dev.kdrant/QdrantClient).dev.kdrant/createCollection(kotlin/String, kotlin/Long, dev.kdrant.model/Distance = ...) // dev.kdrant/createCollection|createCollection@dev.kdrant.QdrantClient(kotlin.String;kotlin.Long;dev.kdrant.model.Distance){}[0]
 final suspend fun (dev.kdrant/QdrantClient).dev.kdrant/createCollectionIfNotExists(kotlin/String, kotlin/Function1<dev.kdrant.dsl/CreateCollectionBuilder, kotlin/Unit>): kotlin/Boolean // dev.kdrant/createCollectionIfNotExists|createCollectionIfNotExists@dev.kdrant.QdrantClient(kotlin.String;kotlin.Function1<dev.kdrant.dsl.CreateCollectionBuilder,kotlin.Unit>){}[0]
 final suspend fun (dev.kdrant/QdrantClient).dev.kdrant/getCollectionOrNull(kotlin/String): dev.kdrant.model/CollectionInfo? // dev.kdrant/getCollectionOrNull|getCollectionOrNull@dev.kdrant.QdrantClient(kotlin.String){}[0]

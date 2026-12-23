@@ -26,10 +26,12 @@ include(
     "kdrant-transport-grpc",
     "kdrant-migrate",
     "kdrant-inmemory",
+    "kdrant-ksp",
     "kdrant-cli",
     "kdrant-mcp",
     "kdrant-testkit",
     "example-rag",
     "example-native-image",
+    "example-typed-payload",
     "benchmarks",
 )

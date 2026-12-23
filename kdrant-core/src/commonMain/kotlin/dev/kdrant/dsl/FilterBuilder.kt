@@ -7,7 +7,16 @@ import dev.kdrant.model.Filter
 import dev.kdrant.model.GeoPoint
 import dev.kdrant.model.MinShould
 import dev.kdrant.model.PointId
+import dev.kdrant.payload.DatetimeKey
+import dev.kdrant.payload.GeoKey
+import dev.kdrant.payload.MatchKey
+import dev.kdrant.payload.PayloadKey
+import dev.kdrant.payload.PayloadKeys
+import dev.kdrant.payload.RangeKey
+import dev.kdrant.payload.StringKey
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import kotlin.time.Instant
 
 /** Builds a [Filter] from the given clauses. */
 public fun filter(configure: FilterBuilder.() -> Unit): Filter =
@@ -270,13 +279,100 @@ public class ClauseBuilder {
     public fun filter(configure: FilterBuilder.() -> Unit): Unit =
         add(Condition.Sub(FilterBuilder().apply(configure).build()))
 
+    // --- Typed keys, as generated from a TypedPayload class ------------------------------------
+
+    /** The value of the key is [value]. */
+    public infix fun <T : Any> MatchKey<T>.eq(value: T): Unit = match(path, encoded(value))
+
+    /** The value of [key] is one of [values]. */
+    public fun <T : Any> matchAny(key: MatchKey<T>, values: Collection<T>): Unit =
+        matchAny(key.path, values.map(key::encoded))
+
+    /** The value of [key] is one of [values]. */
+    public fun <T : Any> matchAny(key: MatchKey<T>, vararg values: T): Unit = matchAny(key, values.toList())
+
+    /** [key] has a value that is none of [values]. */
+    public fun <T : Any> matchExcept(key: MatchKey<T>, values: Collection<T>): Unit =
+        matchExcept(key.path, values.map(key::encoded))
+
+    /** [key] has a value that is none of [values]. */
+    public fun <T : Any> matchExcept(key: MatchKey<T>, vararg values: T): Unit = matchExcept(key, values.toList())
+
+    /** Full-text match: all tokens present. */
+    public fun matchText(key: StringKey, text: String): Unit = matchText(key.path, text)
+
+    /** Full-text match: at least one token present. */
+    public fun matchTextAny(key: StringKey, text: String): Unit = matchTextAny(key.path, text)
+
+    /** Exact phrase match (order matters). */
+    public fun matchPhrase(key: StringKey, text: String): Unit = matchPhrase(key.path, text)
+
+    /** Keyword prefix match. Byte-wise and case-sensitive. */
+    public fun matchPrefix(key: StringKey, prefix: String): Unit = matchPrefix(key.path, prefix)
+
+    /** Keyword substring match. Byte-wise and case-sensitive. Needs Qdrant 1.19.2. */
+    public fun matchSubstring(key: StringKey, substring: String): Unit = matchSubstring(key.path, substring)
+
+    public infix fun RangeKey.gt(value: Number): Unit = range(path, gt = value)
+    public infix fun RangeKey.gte(value: Number): Unit = range(path, gte = value)
+    public infix fun RangeKey.lt(value: Number): Unit = range(path, lt = value)
+    public infix fun RangeKey.lte(value: Number): Unit = range(path, lte = value)
+
+    /** Inclusive numeric range. */
+    public infix fun <T> RangeKey.between(bounds: ClosedRange<T>): Unit where T : Number, T : Comparable<T> =
+        range(path, gte = bounds.start, lte = bounds.endInclusive)
+
+    public infix fun DatetimeKey.gt(value: Instant): Unit = datetimeRange(path, gt = value.toString())
+    public infix fun DatetimeKey.gte(value: Instant): Unit = datetimeRange(path, gte = value.toString())
+    public infix fun DatetimeKey.lt(value: Instant): Unit = datetimeRange(path, lt = value.toString())
+    public infix fun DatetimeKey.lte(value: Instant): Unit = datetimeRange(path, lte = value.toString())
+
+    /** Condition on the number of values under [key]. */
+    public fun valuesCount(
+        key: PayloadKey,
+        gt: Int? = null,
+        gte: Int? = null,
+        lt: Int? = null,
+        lte: Int? = null,
+    ): Unit =
+        valuesCount(key.path, gt, gte, lt, lte)
+
+    /** Points within the given bounding box. */
+    public fun geoBoundingBox(key: GeoKey, topLeft: GeoPoint, bottomRight: GeoPoint): Unit =
+        geoBoundingBox(key.path, topLeft, bottomRight)
+
+    /** Points within [radius] metres of [center]. */
+    public fun geoRadius(key: GeoKey, center: GeoPoint, radius: Double): Unit = geoRadius(key.path, center, radius)
+
+    /** Points inside [exterior] and outside every ring in [interiors]. */
+    public fun geoPolygon(
+        key: GeoKey,
+        exterior: List<GeoPoint>,
+        interiors: List<List<GeoPoint>> = emptyList(),
+    ): Unit = geoPolygon(key.path, exterior, interiors)
+
+    /** Field missing, null, or an empty array. */
+    public fun isEmpty(key: PayloadKey): Unit = isEmpty(key.path)
+
+    /** Field present but null. */
+    public fun isNull(key: PayloadKey): Unit = isNull(key.path)
+
+    /**
+     * Sub-filter evaluated per element of a list of objects. The keys inside are those of the element's own
+     * class, `nested(ArticleKeys.authors) { must { AuthorKeys.name eq "Ada"; AuthorKeys.age gte 30 } }`,
+     * because each element is matched as if it were the payload.
+     */
+    public fun nested(keys: PayloadKeys, configure: FilterBuilder.() -> Unit): Unit = nested(keys.path(), configure)
+
     internal fun build(): List<Condition> = conditions.toList()
 }
 
-private fun scalar(value: Any): JsonPrimitive = when (value) {
-    is String -> JsonPrimitive(value)
-    is Boolean -> JsonPrimitive(value)
-    is Number -> JsonPrimitive(value)
+private fun scalar(value: Any): JsonPrimitive = when {
+    // What a typed key encoded.
+    value is JsonPrimitive && value !is JsonNull -> value
+    value is String -> JsonPrimitive(value)
+    value is Boolean -> JsonPrimitive(value)
+    value is Number -> JsonPrimitive(value)
     else -> throw IllegalArgumentException(
         "match values must be String, Number or Boolean; got ${value::class.simpleName}: $value",
     )

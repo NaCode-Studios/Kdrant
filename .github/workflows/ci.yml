@@ -140,6 +140,11 @@ jobs:
           :kdrant-migrate:compileKotlinIosArm64
           :kdrant-inmemory:compileKotlinIosArm64
           :kdrant-inmemory:macosArm64Test
+          :example-typed-payload:compileKotlinIosArm64
+          :example-typed-payload:compileKotlinIosX64
+          :example-typed-payload:compileKotlinIosSimulatorArm64
+          :example-typed-payload:compileKotlinMacosX64
+          :example-typed-payload:macosArm64Test
           --no-daemon --stacktrace
 
       # The klib dump is one merged file per module covering every native target, and only a Mac can

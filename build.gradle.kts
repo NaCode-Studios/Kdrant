@@ -117,6 +117,7 @@ apiValidation {
 
     ignoredProjects.add("example-rag")
     ignoredProjects.add("example-native-image")
+    ignoredProjects.add("example-typed-payload")
     ignoredProjects.add("benchmarks")
     ignoredProjects.add("kdrant-testkit")
     // A command-line tool has users, not callers: its artifacts are binaries attached to the release
@@ -148,10 +149,12 @@ configure(
         project(":kdrant-transport-grpc"),
         project(":kdrant-migrate"),
         project(":kdrant-inmemory"),
+        project(":kdrant-ksp"),
         project(":kdrant-cli"),
         project(":kdrant-testkit"),
         project(":example-rag"),
         project(":example-native-image"),
+        project(":example-typed-payload"),
     ),
 ) {
     apply(plugin = "org.jlleitschuh.gradle.ktlint")
@@ -231,6 +234,7 @@ dependencies {
     kover(project(":kdrant-koog"))
     kover(project(":kdrant-migrate"))
     kover(project(":kdrant-inmemory"))
+    kover(project(":kdrant-ksp"))
 }
 
 kover {

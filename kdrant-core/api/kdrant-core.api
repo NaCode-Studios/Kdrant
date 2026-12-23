@@ -514,39 +514,67 @@ public final class dev/kdrant/dsl/BoolIndexBuilder {
 
 public final class dev/kdrant/dsl/ClauseBuilder {
 	public fun <init> ()V
+	public final fun between (Ldev/kdrant/payload/RangeKey;Lkotlin/ranges/ClosedRange;)V
 	public final fun between (Ljava/lang/String;Lkotlin/ranges/ClosedFloatingPointRange;)V
 	public final fun datetimeRange (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public static synthetic fun datetimeRange$default (Ldev/kdrant/dsl/ClauseBuilder;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)V
+	public final fun eq (Ldev/kdrant/payload/MatchKey;Ljava/lang/Object;)V
 	public final fun eq (Ljava/lang/String;Ljava/lang/Object;)V
 	public final fun filter (Lkotlin/jvm/functions/Function1;)V
+	public final fun geoBoundingBox (Ldev/kdrant/payload/GeoKey;Ldev/kdrant/model/GeoPoint;Ldev/kdrant/model/GeoPoint;)V
 	public final fun geoBoundingBox (Ljava/lang/String;Ldev/kdrant/model/GeoPoint;Ldev/kdrant/model/GeoPoint;)V
+	public final fun geoPolygon (Ldev/kdrant/payload/GeoKey;Ljava/util/List;Ljava/util/List;)V
 	public final fun geoPolygon (Ljava/lang/String;Ljava/util/List;Ljava/util/List;)V
+	public static synthetic fun geoPolygon$default (Ldev/kdrant/dsl/ClauseBuilder;Ldev/kdrant/payload/GeoKey;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)V
 	public static synthetic fun geoPolygon$default (Ldev/kdrant/dsl/ClauseBuilder;Ljava/lang/String;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)V
+	public final fun geoRadius (Ldev/kdrant/payload/GeoKey;Ldev/kdrant/model/GeoPoint;D)V
 	public final fun geoRadius (Ljava/lang/String;Ldev/kdrant/model/GeoPoint;D)V
+	public final fun gt (Ldev/kdrant/payload/DatetimeKey;Lkotlin/time/Instant;)V
+	public final fun gt (Ldev/kdrant/payload/RangeKey;Ljava/lang/Number;)V
 	public final fun gt (Ljava/lang/String;Ljava/lang/Number;)V
+	public final fun gte (Ldev/kdrant/payload/DatetimeKey;Lkotlin/time/Instant;)V
+	public final fun gte (Ldev/kdrant/payload/RangeKey;Ljava/lang/Number;)V
 	public final fun gte (Ljava/lang/String;Ljava/lang/Number;)V
 	public final fun hasId (Ljava/util/List;)V
 	public final fun hasId ([Ldev/kdrant/model/PointId;)V
 	public final fun hasVector (Ljava/lang/String;)V
+	public final fun isEmpty (Ldev/kdrant/payload/PayloadKey;)V
 	public final fun isEmpty (Ljava/lang/String;)V
+	public final fun isNull (Ldev/kdrant/payload/PayloadKey;)V
 	public final fun isNull (Ljava/lang/String;)V
+	public final fun lt (Ldev/kdrant/payload/DatetimeKey;Lkotlin/time/Instant;)V
+	public final fun lt (Ldev/kdrant/payload/RangeKey;Ljava/lang/Number;)V
 	public final fun lt (Ljava/lang/String;Ljava/lang/Number;)V
+	public final fun lte (Ldev/kdrant/payload/DatetimeKey;Lkotlin/time/Instant;)V
+	public final fun lte (Ldev/kdrant/payload/RangeKey;Ljava/lang/Number;)V
 	public final fun lte (Ljava/lang/String;Ljava/lang/Number;)V
 	public final fun match (Ljava/lang/String;Ljava/lang/Object;)V
+	public final fun matchAny (Ldev/kdrant/payload/MatchKey;Ljava/util/Collection;)V
+	public final fun matchAny (Ldev/kdrant/payload/MatchKey;[Ljava/lang/Object;)V
 	public final fun matchAny (Ljava/lang/String;Ljava/util/Collection;)V
 	public final fun matchAny (Ljava/lang/String;[Ljava/lang/Object;)V
+	public final fun matchExcept (Ldev/kdrant/payload/MatchKey;Ljava/util/Collection;)V
+	public final fun matchExcept (Ldev/kdrant/payload/MatchKey;[Ljava/lang/Object;)V
 	public final fun matchExcept (Ljava/lang/String;Ljava/util/Collection;)V
 	public final fun matchExcept (Ljava/lang/String;[Ljava/lang/Object;)V
+	public final fun matchPhrase (Ldev/kdrant/payload/StringKey;Ljava/lang/String;)V
 	public final fun matchPhrase (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun matchPrefix (Ldev/kdrant/payload/StringKey;Ljava/lang/String;)V
 	public final fun matchPrefix (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun matchSubstring (Ldev/kdrant/payload/StringKey;Ljava/lang/String;)V
 	public final fun matchSubstring (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun matchText (Ldev/kdrant/payload/StringKey;Ljava/lang/String;)V
 	public final fun matchText (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun matchTextAny (Ldev/kdrant/payload/StringKey;Ljava/lang/String;)V
 	public final fun matchTextAny (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun nested (Ldev/kdrant/payload/PayloadKeys;Lkotlin/jvm/functions/Function1;)V
 	public final fun nested (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
 	public final fun range (Ljava/lang/String;Ljava/lang/Number;Ljava/lang/Number;Ljava/lang/Number;Ljava/lang/Number;)V
 	public static synthetic fun range$default (Ldev/kdrant/dsl/ClauseBuilder;Ljava/lang/String;Ljava/lang/Number;Ljava/lang/Number;Ljava/lang/Number;Ljava/lang/Number;ILjava/lang/Object;)V
 	public final fun slice (II)V
+	public final fun valuesCount (Ldev/kdrant/payload/PayloadKey;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;)V
 	public final fun valuesCount (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;)V
+	public static synthetic fun valuesCount$default (Ldev/kdrant/dsl/ClauseBuilder;Ldev/kdrant/payload/PayloadKey;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;ILjava/lang/Object;)V
 	public static synthetic fun valuesCount$default (Ldev/kdrant/dsl/ClauseBuilder;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;ILjava/lang/Object;)V
 }
 
@@ -6806,6 +6834,94 @@ public final class dev/kdrant/model/WriteOrdering : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/kdrant/model/WriteOrdering;
 	public static fun values ()[Ldev/kdrant/model/WriteOrdering;
+}
+
+public final class dev/kdrant/payload/BooleanKey : dev/kdrant/payload/MatchKey {
+	public fun <init> (Ljava/lang/String;)V
+}
+
+public final class dev/kdrant/payload/DatetimeKey : dev/kdrant/payload/PayloadKey {
+	public fun <init> (Ljava/lang/String;)V
+}
+
+public final class dev/kdrant/payload/DecimalKey : dev/kdrant/payload/PayloadKey, dev/kdrant/payload/RangeKey {
+	public fun <init> (Ljava/lang/String;)V
+}
+
+public final class dev/kdrant/payload/GeoKey : dev/kdrant/payload/PayloadKey {
+	public fun <init> (Ljava/lang/String;)V
+}
+
+public final class dev/kdrant/payload/IndexType : java/lang/Enum {
+	public static final field BY_PROPERTY Ldev/kdrant/payload/IndexType;
+	public static final field DATETIME Ldev/kdrant/payload/IndexType;
+	public static final field KEYWORD Ldev/kdrant/payload/IndexType;
+	public static final field TEXT Ldev/kdrant/payload/IndexType;
+	public static final field UUID Ldev/kdrant/payload/IndexType;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/kdrant/payload/IndexType;
+	public static fun values ()[Ldev/kdrant/payload/IndexType;
+}
+
+public abstract interface annotation class dev/kdrant/payload/Indexed : java/lang/annotation/Annotation {
+	public abstract fun principal ()Z
+	public abstract fun tenant ()Z
+	public abstract fun type ()Ldev/kdrant/payload/IndexType;
+}
+
+public final class dev/kdrant/payload/IntegerKey : dev/kdrant/payload/MatchKey, dev/kdrant/payload/RangeKey {
+	public fun <init> (Ljava/lang/String;)V
+}
+
+public class dev/kdrant/payload/MatchKey : dev/kdrant/payload/PayloadKey {
+	public fun <init> (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+}
+
+public class dev/kdrant/payload/PayloadKey {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPath ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class dev/kdrant/payload/PayloadKeys {
+	public fun <init> (Ljava/lang/String;)V
+	protected final fun at (Ljava/lang/String;)Ljava/lang/String;
+	public fun indexes ()Ljava/util/Map;
+	public final fun path ()Ljava/lang/String;
+}
+
+public abstract interface class dev/kdrant/payload/RangeKey {
+	public abstract fun getPath ()Ljava/lang/String;
+}
+
+public final class dev/kdrant/payload/StringKey : dev/kdrant/payload/MatchKey {
+	public fun <init> (Ljava/lang/String;)V
+}
+
+public final class dev/kdrant/payload/TypedKeyExtensionsKt {
+	public static final fun createPayloadIndexes (Ldev/kdrant/QdrantClient;Ljava/lang/String;Ldev/kdrant/payload/PayloadKeys;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun createPayloadIndexes$default (Ldev/kdrant/QdrantClient;Ljava/lang/String;Ldev/kdrant/payload/PayloadKeys;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun deletePayload (Ldev/kdrant/QdrantClient;Ljava/lang/String;Ldev/kdrant/model/DeleteSelector;[Ldev/kdrant/payload/PayloadKey;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun deletePayload$default (Ldev/kdrant/QdrantClient;Ljava/lang/String;Ldev/kdrant/model/DeleteSelector;[Ldev/kdrant/payload/PayloadKey;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun exclude (Ldev/kdrant/model/WithPayload$Companion;[Ldev/kdrant/payload/PayloadKey;)Ldev/kdrant/model/WithPayload;
+	public static final fun facet (Ldev/kdrant/QdrantClient;Ljava/lang/String;Ldev/kdrant/payload/PayloadKey;Ljava/lang/Integer;ZLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun facet$default (Ldev/kdrant/QdrantClient;Ljava/lang/String;Ldev/kdrant/payload/PayloadKey;Ljava/lang/Integer;ZLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun include (Ldev/kdrant/model/WithPayload$Companion;[Ldev/kdrant/payload/PayloadKey;)Ldev/kdrant/model/WithPayload;
+	public static final fun orderBy (Ldev/kdrant/dsl/ScrollBuilder;Ldev/kdrant/payload/DatetimeKey;Ldev/kdrant/model/Direction;Lkotlin/time/Instant;)V
+	public static final fun orderBy (Ldev/kdrant/dsl/ScrollBuilder;Ldev/kdrant/payload/RangeKey;Ldev/kdrant/model/Direction;Ljava/lang/Number;)V
+	public static final fun orderBy (Ldev/kdrant/dsl/SearchBuilder;Ldev/kdrant/payload/DatetimeKey;Ldev/kdrant/model/Direction;)V
+	public static final fun orderBy (Ldev/kdrant/dsl/SearchBuilder;Ldev/kdrant/payload/RangeKey;Ldev/kdrant/model/Direction;)V
+	public static synthetic fun orderBy$default (Ldev/kdrant/dsl/ScrollBuilder;Ldev/kdrant/payload/DatetimeKey;Ldev/kdrant/model/Direction;Lkotlin/time/Instant;ILjava/lang/Object;)V
+	public static synthetic fun orderBy$default (Ldev/kdrant/dsl/ScrollBuilder;Ldev/kdrant/payload/RangeKey;Ldev/kdrant/model/Direction;Ljava/lang/Number;ILjava/lang/Object;)V
+	public static synthetic fun orderBy$default (Ldev/kdrant/dsl/SearchBuilder;Ldev/kdrant/payload/DatetimeKey;Ldev/kdrant/model/Direction;ILjava/lang/Object;)V
+	public static synthetic fun orderBy$default (Ldev/kdrant/dsl/SearchBuilder;Ldev/kdrant/payload/RangeKey;Ldev/kdrant/model/Direction;ILjava/lang/Object;)V
+	public static final fun searchGroups (Ldev/kdrant/QdrantClient;Ljava/lang/String;Ldev/kdrant/payload/PayloadKey;Ljava/lang/Integer;Ljava/lang/Integer;Ldev/kdrant/model/WithLookup;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun searchGroups$default (Ldev/kdrant/QdrantClient;Ljava/lang/String;Ldev/kdrant/payload/PayloadKey;Ljava/lang/Integer;Ljava/lang/Integer;Ldev/kdrant/model/WithLookup;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public abstract interface annotation class dev/kdrant/payload/TypedPayload : java/lang/annotation/Annotation {
 }
 
 public abstract interface class dev/kdrant/transport/QdrantTransport : java/lang/AutoCloseable {
