@@ -1,0 +1,44 @@
+# What Qdrant's gRPC API accepts and Kdrant does not send, with the reason. One `key: reason` per line.
+#
+# Keys are `Service/Method`, `Message.field` and `Enum=VALUE`, as in the vendored proto files. An
+# excluded method takes its whole request with it. GrpcCoverageTest fails when something new appears
+# upstream that is neither sent nor listed here, and when an entry here stops being true.
+
+# Query does everything these do, and Kdrant has one search rather than nine.
+Points/Search: superseded by Query
+Points/SearchBatch: superseded by QueryBatch
+Points/SearchGroups: superseded by QueryGroups
+Points/Recommend: superseded by Query with a recommend input
+Points/RecommendBatch: superseded by QueryBatch with recommend inputs
+Points/RecommendGroups: superseded by QueryGroups with a recommend input
+Points/Discover: superseded by Query with a discover input
+Points/DiscoverBatch: superseded by QueryBatch with discover inputs
+
+# The zero value proto3 makes every enum have. It means "not said", and Kdrant leaves the field out.
+Distance=UnknownDistance: placeholder for an unset enum
+TokenizerType=Unknown: placeholder for an unset enum
+QuantizationType=UnknownQuantization: placeholder for an unset enum
+Memory=MemoryUnknown: placeholder for an unset enum
+IndexingAlgorithm=IndexingAlgorithmUnknown: placeholder for an unset enum
+IndexingEffort=IndexingEffortUnknown: placeholder for an unset enum
+Datatype=Default: the same as leaving the datatype out, which is what Kdrant does
+
+# Two ways to say one thing, where Kdrant says it the other way.
+BatchErrorMode=FailBatch: the server's default, asked for by leaving the field out
+FieldCondition.is_empty: sent as the is_empty condition, which means the same
+FieldCondition.is_null: sent as the is_null condition, which means the same
+StartFrom.timestamp: sent as datetime, which holds the same instant as the text a caller has
+UpdateCollectionClusterSetupRequest.create_shard_key: sent through CreateShardKey
+UpdateCollectionClusterSetupRequest.delete_shard_key: sent through DeleteShardKey
+OptimizersConfigDiff.deprecated_max_optimization_threads: replaced by max_optimization_threads
+
+# The server ignores it, replaces the whole payload and drops the keys the caller meant to keep. Seen on
+# every version from 1.18.3 to 1.21.0, over both protocols. setPayload replaces one key safely.
+PointsUpdateOperation.OverwritePayload.key: ignored by the server, which overwrites everything instead
+
+# Moving part of one shard into another. The server sets it on the transfers that resharding starts, and
+# the HTTP API does not document it, so there is nothing a caller could be told about using it.
+MoveShard.to_shard_id: set by the server while resharding
+ReplicateShard.to_shard_id: set by the server while resharding
+AbortShardTransfer.to_shard_id: set by the server while resharding
+RestartTransfer.to_shard_id: set by the server while resharding

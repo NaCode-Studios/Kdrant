@@ -47,6 +47,104 @@ internal class OpenApiSchema(document: String) {
         check(value, schema, location)
 
     /**
+     * Everything a caller can put in a request, as flat keys: `PUT /quotas` for an operation,
+     * `PUT /quotas?wait` for a query parameter, `Schema.field` for a body field and `Schema=value` for an
+     * enum value. What Qdrant marks deprecated is left out, and an operation in [skipping] contributes
+     * its own key and nothing it would otherwise reach.
+     */
+    fun requestSurface(skipping: Set<String>): Set<String> = buildSet {
+        val visited = mutableSetOf<String>()
+        paths.forEach { (path, item) ->
+            item.jsonObject.filterKeys { it in VERBS }.forEach { (verb, raw) ->
+                val operation = raw.jsonObject
+                val key = "${verb.uppercase()} $path"
+                if (operation.isDeprecated()) return@forEach
+                add(key)
+                if (key in skipping) return@forEach
+                operation["parameters"]?.jsonArray.orEmpty().map { it.jsonObject }
+                    .filter { it["in"]?.jsonPrimitive?.content == "query" && !it.isDeprecated() }
+                    .forEach { add("$key?${it["name"]!!.jsonPrimitive.content}") }
+                operation["requestBody"]?.jsonObject?.get("content")?.jsonObject?.values?.forEach { content ->
+                    collect(content.jsonObject["schema"]!!.jsonObject, key, visited, this)
+                }
+            }
+        }
+    }
+
+    /** The keys of [requestSurface] that one request exercises. [form] names the parts of a multipart body. */
+    fun exercised(
+        method: String,
+        path: String,
+        parameters: Set<String>,
+        body: JsonElement?,
+        form: Set<String>,
+    ): Set<String> = buildSet {
+        val key = "${method.uppercase()} ${matchPath(path) ?: error("no OpenAPI path matches $path")}"
+        add(key)
+        parameters.forEach { add("$key?$it") }
+        form.forEach { add("$key.$it") }
+        if (body != null) requestBodySchema(method, path)?.let { exercise(body, it, key, this) }
+    }
+
+    private fun JsonObject.isDeprecated(): Boolean = this["deprecated"]?.jsonPrimitive?.booleanOrNull == true
+
+    /** A `$ref` is known by its schema's name; an inline schema by the place it was found in. */
+    private fun nameOf(schema: JsonObject, place: String): String =
+        schema["\$ref"]?.jsonPrimitive?.content?.substringAfterLast('/') ?: place
+
+    private fun collect(raw: JsonObject, place: String, visited: MutableSet<String>, into: MutableSet<String>) {
+        val owner = nameOf(raw, place)
+        if ("\$ref" in raw && !visited.add(owner)) return
+        val schema = resolve(raw)
+        COMPOSITIONS.forEach { word ->
+            schema[word]?.jsonArray?.forEach { collect(it.jsonObject, owner, visited, into) }
+        }
+        schema["properties"]?.jsonObject?.forEach { (name, property) ->
+            if (property.jsonObject.isDeprecated()) return@forEach
+            into += "$owner.$name"
+            collect(property.jsonObject, "$owner.$name", visited, into)
+        }
+        schema["enum"]?.jsonArray?.forEach { into += "$owner=${it.jsonPrimitive.content}" }
+        (schema["items"] as? JsonObject)?.let { collect(it, owner, visited, into) }
+        (schema["additionalProperties"] as? JsonObject)?.let { collect(it, owner, visited, into) }
+    }
+
+    private fun exercise(value: JsonElement, raw: JsonObject, place: String, into: MutableSet<String>) {
+        if (value is JsonNull) return
+        val owner = nameOf(raw, place)
+        val schema = resolve(raw)
+        // Only the branches the value really conforms to: the others were never sent.
+        COMPOSITIONS.forEach { word ->
+            schema[word]?.jsonArray?.map { it.jsonObject }
+                ?.filter { word == "allOf" || check(value, it, "$").isEmpty() }
+                ?.forEach { exercise(value, it, owner, into) }
+        }
+        if (schema["enum"] != null && value is JsonPrimitive) into += "$owner=${value.content}"
+        if (value is JsonArray) {
+            (schema["items"] as? JsonObject)?.let { items -> value.forEach { exercise(it, items, owner, into) } }
+        }
+        if (value is JsonObject) {
+            value.forEach { (name, child) -> if (child !is JsonNull) exerciseProperty(name, child, schema, owner, into) }
+        }
+    }
+
+    private fun exerciseProperty(
+        name: String,
+        value: JsonElement,
+        schema: JsonObject,
+        owner: String,
+        into: MutableSet<String>,
+    ) {
+        val property = schema["properties"]?.jsonObject?.get(name)?.jsonObject
+        if (property != null) {
+            into += "$owner.$name"
+            exercise(value, property, "$owner.$name", into)
+        } else {
+            (schema["additionalProperties"] as? JsonObject)?.let { exercise(value, it, owner, into) }
+        }
+    }
+
+    /**
      * Pick the most specific matching template. `/collections/{collection_name}/points/{id}` matches
      * `/collections/docs/points/query` too, so ties are broken by literal segments: the template with
      * the most of them is the one that path really belongs to.
@@ -85,10 +183,14 @@ internal class OpenApiSchema(document: String) {
             return if (nullable) emptyList() else listOf("$at: null is not allowed here")
         }
 
+        // An optional field is published as `anyOf: [the type, {nullable: true}]`. The second branch means
+        // null and only null; read as "anything goes" it would wave every optional field through.
+        if (schema.keys == setOf("nullable")) return listOf("$at: only null is allowed here")
+
         return when (schema["type"]?.jsonPrimitive?.content) {
             "object" -> checkObject(value, schema, at)
             "array" -> checkArray(value, schema, at)
-            "string" -> expect(value is JsonPrimitive && value.isString, at, "a string", value)
+            "string" -> expect(value is JsonPrimitive && value.isString, at, "a string", value) + checkEnum(value, schema, at)
             "boolean" -> expect(value is JsonPrimitive && value.booleanOrNull != null, at, "a boolean", value)
             "integer" -> expect(value is JsonPrimitive && value.longOrNull != null, at, "an integer", value)
             "number" -> expect(
@@ -97,10 +199,14 @@ internal class OpenApiSchema(document: String) {
                 "a number",
                 value,
             )
-            // A schema with no `type` and no composition constrains nothing (Qdrant uses this for a
-            // free-form `nullable: true` branch), so anything passes.
+            // A schema with no `type` and no composition constrains nothing, so anything passes.
             else -> emptyList()
         }
+    }
+
+    private fun checkEnum(value: JsonElement, schema: JsonObject, at: String): List<String> {
+        val allowed = schema["enum"]?.jsonArray ?: return emptyList()
+        return expect(value in allowed, at, "one of $allowed", value)
     }
 
     private fun checkObject(value: JsonElement, schema: JsonObject, at: String): List<String> {
@@ -147,5 +253,10 @@ internal class OpenApiSchema(document: String) {
         is JsonObject -> "an object"
         is JsonArray -> "an array"
         is JsonPrimitive -> if (value.isString) "the string \"${value.content}\"" else value.content
+    }
+
+    private companion object {
+        val VERBS = setOf("get", "put", "post", "patch", "delete")
+        val COMPOSITIONS = listOf("anyOf", "oneOf", "allOf")
     }
 }
