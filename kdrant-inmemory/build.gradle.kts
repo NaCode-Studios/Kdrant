@@ -66,7 +66,8 @@ mavenPublishing {
         description.set(
             "An in-memory transport for Kdrant, the coroutine-first Kotlin client for the Qdrant vector " +
                 "database: tests that upsert, filter, search and scroll with nothing running. Held to the " +
-                "client contract the real engines are held to, and refuses what that contract does not cover.",
+                "client contract the real engines are held to, and refuses by name what it does not do. Runs on " +
+                "the JVM, iOS, macOS, Linux and Windows.",
         )
         inceptionYear.set("2026")
         url.set("https://github.com/NaCode-Studios/Kdrant")

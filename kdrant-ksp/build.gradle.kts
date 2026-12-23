@@ -46,8 +46,8 @@ mavenPublishing {
         description.set(
             "A KSP processor for Kdrant, the coroutine-first Kotlin client for the Qdrant vector database: " +
                 "generates the payload keys, index declarations and typed filter entries of a data class, " +
-                "so renaming a property fails the build where a filter used it. Works in a multiplatform " +
-                "build, for every target kdrant-core has.",
+                "so renaming a property fails the build where a filter used it. The processor runs on the JVM, " +
+                "and what it generates compiles for every target kdrant-core has.",
         )
         inceptionYear.set("2026")
         url.set("https://github.com/NaCode-Studios/Kdrant")
