@@ -7,9 +7,12 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.descriptors.buildClassSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonEncoder
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /**
@@ -62,7 +65,7 @@ public enum class SnowballLanguage {
 }
 
 /**
- * Write-only serializer for Qdrant's two shapes: `{"type":"snowball","language":"italian"}` and
+ * Qdrant's two shapes: `{"type":"snowball","language":"italian"}` and
  * `{"type":"none"}`.
  */
 internal object StemmingAlgorithmSerializer : KSerializer<StemmingAlgorithm> {
@@ -83,6 +86,25 @@ internal object StemmingAlgorithmSerializer : KSerializer<StemmingAlgorithm> {
         )
     }
 
-    override fun deserialize(decoder: Decoder): StemmingAlgorithm =
-        throw SerializationException("StemmingAlgorithm is request-only and is never deserialized")
+    override fun deserialize(decoder: Decoder): StemmingAlgorithm {
+        val json = decoder as? JsonDecoder
+            ?: throw SerializationException("StemmingAlgorithm can only be deserialized from JSON")
+        val element = json.decodeJsonElement() as? JsonObject
+            ?: throw SerializationException("expected a stemmer object")
+        return when (val type = element["type"]?.jsonPrimitive?.content) {
+            "none" -> StemmingAlgorithm.Disabled
+            "snowball" -> {
+                val language = element["language"]?.jsonPrimitive?.content
+                StemmingAlgorithm.Snowball(
+                    SnowballLanguage.entries.firstOrNull { it.wire == language }
+                        ?: throw SerializationException("unknown stemmer language: $language"),
+                )
+            }
+            else -> throw SerializationException("unknown stemmer: $type")
+        }
+    }
 }
+
+/** An algorithm or a language this version does not know reads back as no stemmer. */
+internal object LenientStemmingAlgorithmSerializer :
+    LenientSerializer<StemmingAlgorithm>(StemmingAlgorithmSerializer)

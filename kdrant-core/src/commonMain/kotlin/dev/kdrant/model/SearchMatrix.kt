@@ -18,6 +18,10 @@ public data class SearchMatrixRequest(
     public val limit: Int? = null,
     @SerialName("using")
     public val using: String? = null,
+
+    /** Sample only the shards holding this key. `null` samples every shard. */
+    @SerialName("shard_key")
+    public val shardKey: ShardKey? = null,
 )
 
 /** A single edge of the distance matrix: point [a] to point [b] with their similarity [score]. */

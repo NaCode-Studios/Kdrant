@@ -10,8 +10,11 @@ package dev.kdrant.model
  */
 public sealed interface PointsUpdateOperation {
 
-    /** Insert or replace [points]. */
-    public data class Upsert(public val points: List<PointStruct>) : PointsUpdateOperation
+    /** Insert or replace [points], within what [condition] allows. */
+    public data class Upsert(
+        public val points: List<PointStruct>,
+        public val condition: UpsertCondition? = null,
+    ) : PointsUpdateOperation
 
     /** Delete the selected points. */
     public data class Delete(public val selector: DeleteSelector) : PointsUpdateOperation
@@ -23,7 +26,7 @@ public sealed interface PointsUpdateOperation {
         public val key: String? = null,
     ) : PointsUpdateOperation
 
-    /** Replace the selected points' payload with [payload]. */
+    /** Replace the selected points' whole payload with [payload]. */
     public data class OverwritePayload(
         public val payload: Payload,
         public val selector: DeleteSelector,
@@ -38,8 +41,11 @@ public sealed interface PointsUpdateOperation {
     /** Clear all payload from the selected points. */
     public data class ClearPayload(public val selector: DeleteSelector) : PointsUpdateOperation
 
-    /** Update the vectors of existing points, keeping their payload. */
-    public data class UpdateVectors(public val points: List<PointVectors>) : PointsUpdateOperation
+    /** Update the vectors of existing points, keeping their payload. [onlyIf] leaves out those it excludes. */
+    public data class UpdateVectors(
+        public val points: List<PointVectors>,
+        public val onlyIf: Filter? = null,
+    ) : PointsUpdateOperation
 
     /** Delete the named [vectors] from the selected points. */
     public data class DeleteVectors(

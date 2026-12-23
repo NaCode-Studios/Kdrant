@@ -135,7 +135,7 @@ public class ClauseBuilder {
 
     /**
      * Keyword substring match: the value contains [substring] somewhere. Byte-wise and case-sensitive,
-     * like [matchPrefix], and unlike [matchText] it does not tokenize. Needs Qdrant 1.20.
+     * like [matchPrefix], and unlike [matchText] it does not tokenize. Needs Qdrant 1.19.2.
      */
     public fun matchSubstring(key: String, substring: String) {
         require(substring.isNotEmpty()) { "matchSubstring on '$key' needs a non-empty substring" }

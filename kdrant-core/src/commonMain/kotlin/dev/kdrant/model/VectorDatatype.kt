@@ -14,6 +14,12 @@ public enum class VectorDatatype {
     /** TurboQuant 4-bit primary storage. Qdrant stores no original float vector. */
     TURBO4,
 
+    /** TurboQuant 8-bit primary storage. Qdrant 1.20 and later. */
+    TURBO8,
+
+    /** TurboQuant 16-bit primary storage. Qdrant 1.20 and later. */
+    TURBO16,
+
     /** A datatype this client version does not recognise. Only ever read, never sent. */
     UNKNOWN,
 }
@@ -26,5 +32,7 @@ internal object VectorDatatypeSerializer : OpenEnumSerializer<VectorDatatype>(
         VectorDatatype.UINT8 to "uint8",
         VectorDatatype.FLOAT16 to "float16",
         VectorDatatype.TURBO4 to "turbo4",
+        VectorDatatype.TURBO8 to "turbo8",
+        VectorDatatype.TURBO16 to "turbo16",
     ),
 )

@@ -2,6 +2,7 @@
 
 package dev.kdrant.transport.grpc
 
+import dev.kdrant.KdrantException
 import dev.kdrant.dsl.filter
 import dev.kdrant.dsl.payloadOf
 import dev.kdrant.kdrantConfig
@@ -149,6 +150,17 @@ class GrpcQdrantTransportTest {
         assertEquals(listOf(2, 2, 1), points.upserts.map { it.pointsCount })
         assertEquals((1L..5L).toList(), points.upserts.flatMap { it.pointsList.map { p -> p.id.num } })
         assertTrue(points.upserts.all { it.wait })
+    }
+
+    @Test
+    fun `a write still waiting when time ran out is not reported as done`() = runTest {
+        points.answer = Points.UpdateStatus.WaitTimeout
+        val point = PointStruct(PointId.num(1), VectorData.Dense(listOf(0.1f)))
+
+        val failure = runCatching { transport.upsert("docs", listOf(point), wait = true) }.exceptionOrNull()
+
+        assertTrue(failure is KdrantException.Timeout, "$failure")
+        transport.upsert("docs", listOf(point), wait = false)
     }
 
     @Test
@@ -625,6 +637,8 @@ class GrpcQdrantTransportTest {
     // --- Fixtures ----------------------------------------------------------------------------
 
     private class RecordingPoints : PointsGrpcKt.PointsCoroutineImplBase() {
+        /** How every write is answered. */
+        var answer = Points.UpdateStatus.Completed
         val upserts = mutableListOf<Points.UpsertPoints>()
         val gets = mutableListOf<Points.GetPoints>()
         val counts = mutableListOf<Points.CountPoints>()
@@ -736,7 +750,7 @@ class GrpcQdrantTransportTest {
         private inline fun accepted(record: () -> Unit): Points.PointsOperationResponse {
             record()
             return Points.PointsOperationResponse.newBuilder()
-                .setResult(Points.UpdateResult.newBuilder().setStatus(Points.UpdateStatus.Completed))
+                .setResult(Points.UpdateResult.newBuilder().setStatus(answer))
                 .build()
         }
 

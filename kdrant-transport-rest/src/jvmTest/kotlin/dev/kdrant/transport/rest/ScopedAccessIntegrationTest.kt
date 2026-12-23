@@ -67,6 +67,13 @@ class ScopedAccessIntegrationTest {
     }
 
     @Test
+    fun `the version is told to a client that has no key`() = runBlocking {
+        val version = Kdrant(host = server.host, port = server.restPort).use { it.serverVersion() }
+
+        assertTrue(version.version.isNotEmpty(), "$version")
+    }
+
+    @Test
     fun `a read-only token completes a search`() = runBlocking {
         val hits = readOnly.search(COLLECTION) { query(0.9f, 0.1f, 0.0f, 0.0f); limit = 1 }
 

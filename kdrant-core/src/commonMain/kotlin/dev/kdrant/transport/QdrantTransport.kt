@@ -3,14 +3,18 @@ package dev.kdrant.transport
 import dev.kdrant.model.AliasDescription
 import dev.kdrant.model.AliasOperation
 import dev.kdrant.model.ClusterOperation
+import dev.kdrant.model.ClusterStatus
 import dev.kdrant.model.CollectionClusterInfo
 import dev.kdrant.model.CollectionDescription
 import dev.kdrant.model.CollectionInfo
+import dev.kdrant.model.CollectionOptimizations
 import dev.kdrant.model.CreateCollectionRequest
 import dev.kdrant.model.CreateShardKeyRequest
 import dev.kdrant.model.DeleteSelector
 import dev.kdrant.model.FacetHit
 import dev.kdrant.model.Filter
+import dev.kdrant.model.NamedVectorConfig
+import dev.kdrant.model.OptimizationDetail
 import dev.kdrant.model.Payload
 import dev.kdrant.model.PayloadIndexParams
 import dev.kdrant.model.PayloadSchemaType
@@ -22,6 +26,7 @@ import dev.kdrant.model.PointsUpdateOperation
 import dev.kdrant.model.QuotaConfig
 import dev.kdrant.model.QuotaStatus
 import dev.kdrant.model.Record
+import dev.kdrant.model.RequestOptions
 import dev.kdrant.model.ScoredPoint
 import dev.kdrant.model.ScrollPage
 import dev.kdrant.model.ScrollRequest
@@ -29,12 +34,17 @@ import dev.kdrant.model.SearchGroupsRequest
 import dev.kdrant.model.SearchMatrixOffsets
 import dev.kdrant.model.SearchMatrixPairs
 import dev.kdrant.model.SearchMatrixRequest
+import dev.kdrant.model.SearchOutcome
 import dev.kdrant.model.SearchRequest
+import dev.kdrant.model.ServerVersion
 import dev.kdrant.model.ShardKey
+import dev.kdrant.model.SharedIndexing
 import dev.kdrant.model.SnapshotDescription
 import dev.kdrant.model.SnapshotPriority
 import dev.kdrant.model.UpdateCollectionRequest
+import dev.kdrant.model.UpsertCondition
 import dev.kdrant.model.WithPayload
+import dev.kdrant.model.WithVector
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -49,6 +59,14 @@ import kotlinx.serialization.json.JsonObject
  * [kotlinx.coroutines.CancellationException].
  */
 public interface QdrantTransport : AutoCloseable {
+
+    /**
+     * A view of this transport that applies [options] to every request, over the same connections.
+     *
+     * [options] replace the ones this transport has rather than adding to them. Closing the view does
+     * nothing: the connections belong to the transport it came from.
+     */
+    public fun withOptions(options: RequestOptions): QdrantTransport
 
     /** Create a collection (`PUT /collections/{name}`). */
     public suspend fun createCollection(name: String, request: CreateCollectionRequest)
@@ -69,11 +87,20 @@ public interface QdrantTransport : AutoCloseable {
     /** Upsert points streamed from a [Flow], chunked by the engine's batch size (`PUT /collections/{name}/points`). */
     public suspend fun upsert(name: String, points: Flow<PointStruct>, wait: Boolean)
 
+    /** As the streaming [upsert], touching only the points [condition] allows. */
+    public suspend fun upsert(name: String, points: Flow<PointStruct>, wait: Boolean, condition: UpsertCondition)
+
     /** Nearest-vector search (`POST /collections/{name}/points/query`). */
     public suspend fun query(name: String, request: SearchRequest): List<ScoredPoint>
 
     /** Batch nearest-vector search (`POST /collections/{name}/points/query/batch`). */
     public suspend fun queryBatch(name: String, requests: List<SearchRequest>): List<List<ScoredPoint>>
+
+    /**
+     * As [queryBatch], with a search that cannot run reported in its own place instead of failing them all
+     * (`on_error: fail_query`). Qdrant 1.20.3 and later.
+     */
+    public suspend fun queryBatchOutcomes(name: String, requests: List<SearchRequest>): List<SearchOutcome>
 
     /** Grouped nearest-vector search (`POST /collections/{name}/points/query/groups`). */
     public suspend fun queryGroups(name: String, request: SearchGroupsRequest): List<PointGroup>
@@ -105,11 +132,20 @@ public interface QdrantTransport : AutoCloseable {
     /** Update the vectors of existing points (`PUT /collections/{name}/points/vectors`). */
     public suspend fun updateVectors(name: String, points: List<PointVectors>, wait: Boolean)
 
+    /** As [updateVectors], leaving out the points that do not match [onlyIf]. */
+    public suspend fun updateVectors(name: String, points: List<PointVectors>, wait: Boolean, onlyIf: Filter)
+
     /**
      * Apply an ordered sequence of point/vector/payload operations in one request
      * (`POST /collections/{name}/points/batch`). Ordered but not transactional.
      */
     public suspend fun batchUpdate(name: String, operations: List<PointsUpdateOperation>, wait: Boolean)
+
+    /** Add a vector to an existing collection (`PUT /collections/{name}/vectors/{vector}`). */
+    public suspend fun createNamedVector(name: String, vector: String, config: NamedVectorConfig, wait: Boolean)
+
+    /** Remove a named vector from a collection (`DELETE /collections/{name}/vectors/{vector}`). */
+    public suspend fun deleteNamedVector(name: String, vector: String, wait: Boolean)
 
     /** Delete named vectors from the selected points (`POST /collections/{name}/points/vectors/delete`). */
     public suspend fun deleteVectors(name: String, vectors: List<String>, selector: DeleteSelector, wait: Boolean)
@@ -140,6 +176,15 @@ public interface QdrantTransport : AutoCloseable {
         ids: List<PointId>,
         withPayload: WithPayload?,
         withVector: Boolean?,
+        routeAffinity: String? = null,
+    ): List<Record>
+
+    /** As [retrieve], returning the vectors [withVectors] names. */
+    public suspend fun retrieve(
+        name: String,
+        ids: List<PointId>,
+        withPayload: WithPayload?,
+        withVectors: WithVector,
         routeAffinity: String? = null,
     ): List<Record>
 
@@ -177,13 +222,27 @@ public interface QdrantTransport : AutoCloseable {
     public suspend fun quotas(): QuotaStatus
 
     /** Replace the cluster-wide resource quota (`PUT /quotas`). Qdrant 1.19 and later; REST only. */
-    public suspend fun updateQuotas(config: QuotaConfig): QuotaStatus
+    public suspend fun updateQuotas(config: QuotaConfig, wait: Boolean = false): QuotaStatus
 
     /** Telemetry data as a raw JSON object (`GET /telemetry`). */
-    public suspend fun telemetry(): JsonObject
+    public suspend fun telemetry(
+        detailsLevel: Int? = null,
+        perCollection: Boolean? = null,
+        anonymize: Boolean? = null,
+    ): JsonObject
 
     /** Prometheus metrics in text exposition format (`GET /metrics`). */
-    public suspend fun metrics(): String
+    public suspend fun metrics(perCollection: Boolean? = null, anonymize: Boolean? = null): String
+
+    /** Title, version and commit of the server (`GET /`). */
+    public suspend fun serverVersion(): ServerVersion
+
+    /** Progress of a collection's optimizers (`GET /collections/{name}/optimizations`). */
+    public suspend fun optimizations(
+        name: String,
+        include: Set<OptimizationDetail>,
+        completedLimit: Int?,
+    ): CollectionOptimizations
 
     /** Detected performance issues as raw JSON (`GET /issues`). */
     public suspend fun listIssues(): JsonElement
@@ -213,6 +272,27 @@ public interface QdrantTransport : AutoCloseable {
     /** Create a custom sharding key (`PUT /collections/{name}/shards`); [timeout] is in seconds. */
     public suspend fun createShardKey(name: String, request: CreateShardKeyRequest, timeout: Int?)
 
+    /** A collection's shard keys (`GET /collections/{name}/shards`). */
+    public suspend fun listShardKeys(name: String): List<ShardKey>
+
+    /** The cluster as the answering peer sees it (`GET /cluster`). */
+    public suspend fun clusterStatus(): ClusterStatus
+
+    /** Telemetry of every peer (`GET /cluster/telemetry`); [timeout] is in seconds. */
+    public suspend fun clusterTelemetry(detailsLevel: Int?, timeout: Int?): JsonObject
+
+    /** Take a peer out of the cluster (`DELETE /cluster/peer/{peer_id}`); [timeout] is in seconds. */
+    public suspend fun removePeer(peerId: Long, force: Boolean, timeout: Int?)
+
+    /** Recover the answering peer's consensus state (`POST /cluster/recover`). */
+    public suspend fun recoverRaftState()
+
+    /** The shared indexing switch (`GET /cluster/settings/shared_indexing`). */
+    public suspend fun sharedIndexing(): SharedIndexing
+
+    /** Set the shared indexing switch (`PUT /cluster/settings/shared_indexing`). */
+    public suspend fun setSharedIndexing(enabled: Boolean, wait: Boolean)
+
     /** Drop a custom sharding key and its shards (`POST /collections/{name}/shards/delete`). */
     public suspend fun deleteShardKey(name: String, shardKey: ShardKey, timeout: Int?)
 
@@ -234,6 +314,7 @@ public interface QdrantTransport : AutoCloseable {
         priority: SnapshotPriority?,
         checksum: String?,
         wait: Boolean,
+        apiKey: String? = null,
     )
 
     /** Stream a collection snapshot's bytes (`GET /collections/{name}/snapshots/{snapshot}`). */
@@ -267,10 +348,14 @@ public interface QdrantTransport : AutoCloseable {
         priority: SnapshotPriority?,
         checksum: String?,
         wait: Boolean,
+        apiKey: String? = null,
     )
 
     /** Stream a shard snapshot's bytes (`GET /collections/{name}/shards/{shard}/snapshots/{snapshot}`). */
     public fun downloadShardSnapshot(name: String, shardId: Int, snapshotName: String): Flow<ByteArray>
+
+    /** Stream a shard's current state as a snapshot (`GET /collections/{name}/shards/{shard}/snapshot`). */
+    public fun downloadShardSnapshot(name: String, shardId: Int): Flow<ByteArray>
 
     /** Upload a shard snapshot and recover from it (`POST /collections/{name}/shards/{shard}/snapshots/upload`). */
     public suspend fun uploadShardSnapshot(

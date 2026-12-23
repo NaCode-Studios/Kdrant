@@ -26,10 +26,11 @@ discover families, none of which this engine uses.
 ## What is deliberately not here
 
 `qdrant.proto` is not vendored. Its only unique content is a `Qdrant.HealthCheck` RPC returning the
-server's title, version and commit, which no `QdrantTransport` operation needs, and it imports six
-internal services (`*_internal_service.proto`, `raft_service.proto`, `storage_read_service.proto`)
-that carry the cluster's internal wire protocol. Vendoring it would drag that whole closure in to gain
-one call the seam does not have.
+server's title, version and commit, and it imports the internal services (`*_internal_service.proto`,
+`raft_service.proto`, `storage_read_service.proto`) that carry the cluster's own wire protocol.
+Vendoring it would drag that whole closure in to gain one call. `serverVersion()` makes that call with a
+hand-written method descriptor instead, in `ServerVersionCall.kt`: the request is empty and the reply is
+three strings.
 
 The health probes go through `health_check.proto` instead, which is the standard
 [gRPC health checking service](https://github.com/grpc/grpc/blob/master/doc/health-checking.md).

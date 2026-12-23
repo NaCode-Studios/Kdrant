@@ -3,6 +3,7 @@ package dev.kdrant.dsl
 import dev.kdrant.KdrantDsl
 import dev.kdrant.model.Filter
 import dev.kdrant.model.SearchMatrixRequest
+import dev.kdrant.model.ShardKey
 
 /**
  * DSL for the distance-matrix analytics endpoints (`searchMatrixPairs` / `searchMatrixOffsets`).
@@ -27,6 +28,9 @@ public class SearchMatrixBuilder {
     /** Named vector to compute distances on; `null` uses the collection's default vector. */
     public var using: String? = null
 
+    /** Sample only the shards holding this key. `null` (default) samples every shard. */
+    public var shardKey: ShardKey? = null
+
     private var filter: Filter? = null
 
     /** Restrict the sampled points to those matching this filter. */
@@ -38,6 +42,12 @@ public class SearchMatrixBuilder {
         sample?.let { require(it >= 2) { "matrix 'sample' must be >= 2, was $it" } }
         limit?.let { require(it >= 1) { "matrix 'limit' must be >= 1, was $it" } }
         val effectiveFilter = filter?.takeIf { it.hasConditions() }
-        return SearchMatrixRequest(filter = effectiveFilter, sample = sample, limit = limit, using = using)
+        return SearchMatrixRequest(
+            filter = effectiveFilter,
+            sample = sample,
+            limit = limit,
+            using = using,
+            shardKey = shardKey,
+        )
     }
 }

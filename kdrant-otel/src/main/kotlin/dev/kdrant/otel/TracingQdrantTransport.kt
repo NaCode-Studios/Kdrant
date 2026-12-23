@@ -3,14 +3,18 @@ package dev.kdrant.otel
 import dev.kdrant.model.AliasDescription
 import dev.kdrant.model.AliasOperation
 import dev.kdrant.model.ClusterOperation
+import dev.kdrant.model.ClusterStatus
 import dev.kdrant.model.CollectionClusterInfo
 import dev.kdrant.model.CollectionDescription
 import dev.kdrant.model.CollectionInfo
+import dev.kdrant.model.CollectionOptimizations
 import dev.kdrant.model.CreateCollectionRequest
 import dev.kdrant.model.CreateShardKeyRequest
 import dev.kdrant.model.DeleteSelector
 import dev.kdrant.model.FacetHit
 import dev.kdrant.model.Filter
+import dev.kdrant.model.NamedVectorConfig
+import dev.kdrant.model.OptimizationDetail
 import dev.kdrant.model.Payload
 import dev.kdrant.model.PayloadIndexParams
 import dev.kdrant.model.PayloadSchemaType
@@ -22,6 +26,7 @@ import dev.kdrant.model.PointsUpdateOperation
 import dev.kdrant.model.QuotaConfig
 import dev.kdrant.model.QuotaStatus
 import dev.kdrant.model.Record
+import dev.kdrant.model.RequestOptions
 import dev.kdrant.model.ScoredPoint
 import dev.kdrant.model.ScrollPage
 import dev.kdrant.model.ScrollRequest
@@ -29,12 +34,17 @@ import dev.kdrant.model.SearchGroupsRequest
 import dev.kdrant.model.SearchMatrixOffsets
 import dev.kdrant.model.SearchMatrixPairs
 import dev.kdrant.model.SearchMatrixRequest
+import dev.kdrant.model.SearchOutcome
 import dev.kdrant.model.SearchRequest
+import dev.kdrant.model.ServerVersion
 import dev.kdrant.model.ShardKey
+import dev.kdrant.model.SharedIndexing
 import dev.kdrant.model.SnapshotDescription
 import dev.kdrant.model.SnapshotPriority
 import dev.kdrant.model.UpdateCollectionRequest
+import dev.kdrant.model.UpsertCondition
 import dev.kdrant.model.WithPayload
+import dev.kdrant.model.WithVector
 import dev.kdrant.transport.QdrantTransport
 import io.opentelemetry.api.OpenTelemetry
 import io.opentelemetry.api.common.Attributes
@@ -63,12 +73,15 @@ import kotlinx.serialization.json.JsonObject
  */
 internal class TracingQdrantTransport(
     private val delegate: QdrantTransport,
-    openTelemetry: OpenTelemetry,
+    private val openTelemetry: OpenTelemetry,
     private val serverAddress: String?,
     private val serverPort: Int?,
 ) : QdrantTransport {
 
     private val tracer: Tracer = openTelemetry.getTracer(INSTRUMENTATION_NAME)
+
+    override fun withOptions(options: RequestOptions): QdrantTransport =
+        TracingQdrantTransport(delegate.withOptions(options), openTelemetry, serverAddress, serverPort)
 
     // --- Collections -------------------------------------------------------------------------
 
@@ -98,6 +111,13 @@ internal class TracingQdrantTransport(
     override suspend fun upsert(name: String, points: Flow<PointStruct>, wait: Boolean): Unit =
         span("upsert", name) { delegate.upsert(name, points, wait) }
 
+    override suspend fun upsert(
+        name: String,
+        points: Flow<PointStruct>,
+        wait: Boolean,
+        condition: UpsertCondition,
+    ): Unit = span("upsert", name) { delegate.upsert(name, points, wait, condition) }
+
     override suspend fun delete(name: String, selector: DeleteSelector, wait: Boolean): Unit =
         span("delete", name) { delegate.delete(name, selector, wait) }
 
@@ -112,6 +132,15 @@ internal class TracingQdrantTransport(
         routeAffinity: String?,
     ): List<Record> = span("retrieve", name) { delegate.retrieve(name, ids, withPayload, withVector, routeAffinity) }
 
+    override suspend fun retrieve(
+        name: String,
+        ids: List<PointId>,
+        withPayload: WithPayload?,
+        withVectors: WithVector,
+        routeAffinity: String?,
+    ): List<Record> =
+        span("retrieve", name) { delegate.retrieve(name, ids, withPayload, withVectors, routeAffinity) }
+
     override suspend fun scroll(name: String, request: ScrollRequest): ScrollPage =
         span("scroll", name) { delegate.scroll(name, request) }
 
@@ -125,6 +154,9 @@ internal class TracingQdrantTransport(
 
     override suspend fun queryBatch(name: String, requests: List<SearchRequest>): List<List<ScoredPoint>> =
         span("query_batch", name) { delegate.queryBatch(name, requests) }
+
+    override suspend fun queryBatchOutcomes(name: String, requests: List<SearchRequest>): List<SearchOutcome> =
+        span("query_batch", name) { delegate.queryBatchOutcomes(name, requests) }
 
     override suspend fun queryGroups(name: String, request: SearchGroupsRequest): List<PointGroup> =
         span("query_groups", name) { delegate.queryGroups(name, request) }
@@ -176,12 +208,29 @@ internal class TracingQdrantTransport(
     override suspend fun updateVectors(name: String, points: List<PointVectors>, wait: Boolean): Unit =
         span("update_vectors", name) { delegate.updateVectors(name, points, wait) }
 
+    override suspend fun updateVectors(
+        name: String,
+        points: List<PointVectors>,
+        wait: Boolean,
+        onlyIf: Filter,
+    ): Unit = span("update_vectors", name) { delegate.updateVectors(name, points, wait, onlyIf) }
+
     override suspend fun deleteVectors(
         name: String,
         vectors: List<String>,
         selector: DeleteSelector,
         wait: Boolean,
     ): Unit = span("delete_vectors", name) { delegate.deleteVectors(name, vectors, selector, wait) }
+
+    override suspend fun createNamedVector(
+        name: String,
+        vector: String,
+        config: NamedVectorConfig,
+        wait: Boolean,
+    ): Unit = span("create_named_vector", name) { delegate.createNamedVector(name, vector, config, wait) }
+
+    override suspend fun deleteNamedVector(name: String, vector: String, wait: Boolean): Unit =
+        span("delete_named_vector", name) { delegate.deleteNamedVector(name, vector, wait) }
 
     // --- Aliases -----------------------------------------------------------------------------
 
@@ -204,12 +253,27 @@ internal class TracingQdrantTransport(
 
     override suspend fun quotas(): QuotaStatus = span("quotas", null) { delegate.quotas() }
 
-    override suspend fun updateQuotas(config: QuotaConfig): QuotaStatus =
-        span("updateQuotas", null) { delegate.updateQuotas(config) }
+    override suspend fun updateQuotas(config: QuotaConfig, wait: Boolean): QuotaStatus =
+        span("updateQuotas", null) { delegate.updateQuotas(config, wait) }
 
-    override suspend fun telemetry(): JsonObject = span("telemetry", null) { delegate.telemetry() }
+    override suspend fun telemetry(
+        detailsLevel: Int?,
+        perCollection: Boolean?,
+        anonymize: Boolean?,
+    ): JsonObject = span("telemetry", null) { delegate.telemetry(detailsLevel, perCollection, anonymize) }
 
-    override suspend fun metrics(): String = span("metrics", null) { delegate.metrics() }
+    override suspend fun metrics(perCollection: Boolean?, anonymize: Boolean?): String =
+        span("metrics", null) { delegate.metrics(perCollection, anonymize) }
+
+    override suspend fun serverVersion(): ServerVersion =
+        span("server_version", null) { delegate.serverVersion() }
+
+    override suspend fun optimizations(
+        name: String,
+        include: Set<OptimizationDetail>,
+        completedLimit: Int?,
+    ): CollectionOptimizations =
+        span("optimizations", name) { delegate.optimizations(name, include, completedLimit) }
 
     override suspend fun listIssues(): JsonElement = span("list_issues", null) { delegate.listIssues() }
 
@@ -245,6 +309,27 @@ internal class TracingQdrantTransport(
     override suspend fun deleteShardKey(name: String, shardKey: ShardKey, timeout: Int?): Unit =
         span("delete_shard_key", name) { delegate.deleteShardKey(name, shardKey, timeout) }
 
+    override suspend fun listShardKeys(name: String): List<ShardKey> =
+        span("list_shard_keys", name) { delegate.listShardKeys(name) }
+
+    override suspend fun clusterStatus(): ClusterStatus =
+        span("cluster_status", null) { delegate.clusterStatus() }
+
+    override suspend fun clusterTelemetry(detailsLevel: Int?, timeout: Int?): JsonObject =
+        span("cluster_telemetry", null) { delegate.clusterTelemetry(detailsLevel, timeout) }
+
+    override suspend fun removePeer(peerId: Long, force: Boolean, timeout: Int?): Unit =
+        span("remove_peer", null) { delegate.removePeer(peerId, force, timeout) }
+
+    override suspend fun recoverRaftState(): Unit =
+        span("recover_raft_state", null) { delegate.recoverRaftState() }
+
+    override suspend fun sharedIndexing(): SharedIndexing =
+        span("shared_indexing", null) { delegate.sharedIndexing() }
+
+    override suspend fun setSharedIndexing(enabled: Boolean, wait: Boolean): Unit =
+        span("set_shared_indexing", null) { delegate.setSharedIndexing(enabled, wait) }
+
     // --- Snapshots ---------------------------------------------------------------------------
 
     override suspend fun createSnapshot(name: String, wait: Boolean): SnapshotDescription =
@@ -262,7 +347,10 @@ internal class TracingQdrantTransport(
         priority: SnapshotPriority?,
         checksum: String?,
         wait: Boolean,
-    ): Unit = span("recover_snapshot", name) { delegate.recoverSnapshot(name, location, priority, checksum, wait) }
+        apiKey: String?,
+    ): Unit = span("recover_snapshot", name) {
+        delegate.recoverSnapshot(name, location, priority, checksum, wait, apiKey)
+    }
 
     override fun downloadSnapshot(name: String, snapshotName: String): Flow<ByteArray> =
         delegate.downloadSnapshot(name, snapshotName).spanning("download_snapshot", name)
@@ -295,12 +383,16 @@ internal class TracingQdrantTransport(
         priority: SnapshotPriority?,
         checksum: String?,
         wait: Boolean,
+        apiKey: String?,
     ): Unit = span("recover_shard_snapshot", name) {
-        delegate.recoverShardSnapshot(name, shardId, location, priority, checksum, wait)
+        delegate.recoverShardSnapshot(name, shardId, location, priority, checksum, wait, apiKey)
     }
 
     override fun downloadShardSnapshot(name: String, shardId: Int, snapshotName: String): Flow<ByteArray> =
         delegate.downloadShardSnapshot(name, shardId, snapshotName).spanning("download_shard_snapshot", name)
+
+    override fun downloadShardSnapshot(name: String, shardId: Int): Flow<ByteArray> =
+        delegate.downloadShardSnapshot(name, shardId).spanning("download_shard_snapshot", name)
 
     override suspend fun uploadShardSnapshot(
         name: String,

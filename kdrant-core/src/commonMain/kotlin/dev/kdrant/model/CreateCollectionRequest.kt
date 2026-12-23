@@ -2,12 +2,14 @@ package dev.kdrant.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 /**
  * Request body for `PUT /collections/{name}`.
  *
- * Models the collection settings used day-to-day. Advanced options (optimizers, quantization, WAL)
- * are not yet exposed; unknown fields are ignored, so the model can grow without breaking callers.
+ * Every setting Qdrant takes when a collection is created, each `null` until chosen, which leaves it to
+ * the server. [vectors], [shardingMethod], [shardNumber] and [walConfig] cannot be changed afterwards;
+ * [UpdateCollectionRequest] covers the ones that can.
  */
 @Serializable
 public data class CreateCollectionRequest(
@@ -52,4 +54,35 @@ public data class CreateCollectionRequest(
      */
     @SerialName("payload")
     public val payload: PayloadStorageParams? = null,
-)
+
+    /** How points are assigned to shards. A collection needs [ShardingMethod.CUSTOM] to accept shard keys. */
+    @SerialName("sharding_method")
+    public val shardingMethod: ShardingMethod? = null,
+
+    /** Replicas that have to acknowledge a write for it to count. */
+    @SerialName("write_consistency_factor")
+    public val writeConsistencyFactor: Int? = null,
+
+    @SerialName("wal_config")
+    public val walConfig: WalConfig? = null,
+
+    /** The application's own notes about the collection. Qdrant stores them and reads nothing into them. */
+    @SerialName("metadata")
+    public val metadata: JsonObject? = null,
+
+    /** Placement of the id tracker. Qdrant 1.19.2 and later. */
+    @SerialName("id_tracker")
+    public val idTracker: IdTrackerParams? = null,
+
+    /** How a quantized search splits its rescoring. Qdrant 1.21 and later. */
+    @SerialName("rescoring_strategy")
+    public val rescoringStrategy: RescoringStrategy? = null,
+) {
+    init {
+        require(quantizationConfig != QuantizationConfig.Disabled) {
+            "a new collection has no quantization until it is given one; leave the setting out instead of " +
+                "disabling it"
+        }
+        writeConsistencyFactor?.let { require(it >= 1) { "writeConsistencyFactor must be >= 1, was $it" } }
+    }
+}

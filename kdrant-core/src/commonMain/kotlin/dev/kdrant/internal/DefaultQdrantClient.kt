@@ -16,13 +16,17 @@ import dev.kdrant.dsl.UpsertBuilder
 import dev.kdrant.dsl.hasConditions
 import dev.kdrant.model.AliasDescription
 import dev.kdrant.model.ClusterOperation
+import dev.kdrant.model.ClusterStatus
 import dev.kdrant.model.CollectionClusterInfo
 import dev.kdrant.model.CollectionDescription
 import dev.kdrant.model.CollectionInfo
+import dev.kdrant.model.CollectionOptimizations
 import dev.kdrant.model.CreateCollectionRequest
 import dev.kdrant.model.CreateShardKeyRequest
 import dev.kdrant.model.DeleteSelector
 import dev.kdrant.model.FacetHit
+import dev.kdrant.model.NamedVectorConfig
+import dev.kdrant.model.OptimizationDetail
 import dev.kdrant.model.Payload
 import dev.kdrant.model.PayloadSchemaType
 import dev.kdrant.model.PointGroup
@@ -32,16 +36,24 @@ import dev.kdrant.model.PointVectors
 import dev.kdrant.model.QuotaConfig
 import dev.kdrant.model.QuotaStatus
 import dev.kdrant.model.Record
+import dev.kdrant.model.ReplicaState
+import dev.kdrant.model.RequestOptions
 import dev.kdrant.model.ScoredPoint
 import dev.kdrant.model.SearchGroupsRequest
 import dev.kdrant.model.SearchMatrixOffsets
 import dev.kdrant.model.SearchMatrixPairs
+import dev.kdrant.model.SearchOutcome
+import dev.kdrant.model.ServerVersion
 import dev.kdrant.model.ShardKey
+import dev.kdrant.model.SharedIndexing
 import dev.kdrant.model.SnapshotDescription
 import dev.kdrant.model.SnapshotPriority
+import dev.kdrant.model.UpsertCondition
 import dev.kdrant.model.VectorParams
 import dev.kdrant.model.VectorsConfig
+import dev.kdrant.model.WithLookup
 import dev.kdrant.model.WithPayload
+import dev.kdrant.model.WithVector
 import dev.kdrant.transport.QdrantTransport
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
@@ -57,7 +69,13 @@ import kotlinx.serialization.json.JsonPrimitive
  */
 internal class DefaultQdrantClient(
     private val transport: QdrantTransport,
+    private val options: RequestOptions,
 ) : QdrantClient {
+
+    override fun withOptions(options: RequestOptions): QdrantClient {
+        val combined = this.options + options
+        return DefaultQdrantClient(transport.withOptions(combined), combined)
+    }
 
     override suspend fun createCollection(
         name: String,
@@ -138,8 +156,21 @@ internal class DefaultQdrantClient(
         wait: Boolean,
         configure: UpsertBuilder.() -> Unit,
     ) {
-        val points = UpsertBuilder().apply(configure).build()
-        transport.upsert(name, points, wait)
+        val builder = UpsertBuilder().apply(configure)
+        val points = builder.build()
+        when (val condition = builder.condition()) {
+            null -> transport.upsert(name, points, wait)
+            else -> transport.upsert(name, points.asFlow(), wait, condition)
+        }
+    }
+
+    override suspend fun upsert(
+        name: String,
+        points: Flow<PointStruct>,
+        condition: UpsertCondition,
+        wait: Boolean,
+    ) {
+        transport.upsert(name, points, wait, condition)
     }
 
     override suspend fun upsert(name: String, points: Flow<PointStruct>, wait: Boolean) {
@@ -160,14 +191,23 @@ internal class DefaultQdrantClient(
         configure: BatchSearchBuilder.() -> Unit,
     ): List<List<ScoredPoint>> = transport.queryBatch(name, BatchSearchBuilder().apply(configure).build())
 
+    override suspend fun searchBatchOutcomes(
+        name: String,
+        configure: BatchSearchBuilder.() -> Unit,
+    ): List<SearchOutcome> = transport.queryBatchOutcomes(name, BatchSearchBuilder().apply(configure).build())
+
     override suspend fun searchGroups(
         name: String,
         groupBy: String,
         groupSize: Int?,
         limit: Int?,
+        withLookup: WithLookup?,
         configure: SearchBuilder.() -> Unit,
     ): List<PointGroup> {
         val sr = SearchBuilder().apply(configure).build()
+        require(sr.withPrefetchScores == null) {
+            "withPrefetchScores is not something Qdrant offers for a grouped search"
+        }
         return transport.queryGroups(
             name,
             SearchGroupsRequest(
@@ -184,6 +224,9 @@ internal class DefaultQdrantClient(
                 withVector = sr.withVector,
                 lookupFrom = sr.lookupFrom,
                 routeAffinity = sr.routeAffinity,
+                shardKey = sr.shardKey,
+                withVectors = sr.withVectors,
+                withLookup = withLookup,
             ),
         )
     }
@@ -289,6 +332,17 @@ internal class DefaultQdrantClient(
         return transport.retrieve(name, ids, withPayload, withVector, routeAffinity)
     }
 
+    override suspend fun retrieve(
+        name: String,
+        ids: List<PointId>,
+        withVectors: WithVector,
+        withPayload: WithPayload?,
+        routeAffinity: String?,
+    ): List<Record> {
+        require(ids.isNotEmpty()) { "retrieve needs at least one id" }
+        return transport.retrieve(name, ids, withPayload, withVectors, routeAffinity)
+    }
+
     override suspend fun createPayloadIndex(
         name: String,
         field: String,
@@ -334,6 +388,13 @@ internal class DefaultQdrantClient(
     override suspend fun updateVectors(name: String, points: List<PointVectors>, wait: Boolean): Unit =
         transport.updateVectors(name, points, wait)
 
+    override suspend fun updateVectors(
+        name: String,
+        points: List<PointVectors>,
+        wait: Boolean,
+        onlyIf: FilterBuilder.() -> Unit,
+    ): Unit = transport.updateVectors(name, points, wait, FilterBuilder().apply(onlyIf).build())
+
     override suspend fun batchUpdate(name: String, wait: Boolean, configure: BatchUpdateBuilder.() -> Unit) {
         transport.batchUpdate(name, BatchUpdateBuilder().apply(configure).build(), wait)
     }
@@ -367,18 +428,72 @@ internal class DefaultQdrantClient(
         replicationFactor: Int?,
         placement: List<Long>?,
         timeout: Int?,
+        initialState: ReplicaState?,
     ) {
         shardsNumber?.let { require(it > 0) { "shardsNumber must be > 0, was $it" } }
         replicationFactor?.let { require(it > 0) { "replicationFactor must be > 0, was $it" } }
         transport.createShardKey(
             name,
-            CreateShardKeyRequest(shardKey, shardsNumber, replicationFactor, placement?.takeIf { it.isNotEmpty() }),
+            CreateShardKeyRequest(
+                shardKey,
+                shardsNumber,
+                replicationFactor,
+                placement?.takeIf { it.isNotEmpty() },
+                initialState,
+            ),
             timeout,
         )
     }
 
     override suspend fun deleteShardKey(name: String, shardKey: ShardKey, timeout: Int?) {
         transport.deleteShardKey(name, shardKey, timeout)
+    }
+
+    override suspend fun listShardKeys(name: String): List<ShardKey> = transport.listShardKeys(name)
+
+    override suspend fun clusterStatus(): ClusterStatus = transport.clusterStatus()
+
+    override suspend fun clusterTelemetry(detailsLevel: Int?, timeout: Int?): JsonObject =
+        transport.clusterTelemetry(detailsLevel, timeout)
+
+    override suspend fun removePeer(peerId: Long, force: Boolean, timeout: Int?) {
+        transport.removePeer(peerId, force, timeout)
+    }
+
+    override suspend fun recoverRaftState() {
+        transport.recoverRaftState()
+    }
+
+    override suspend fun sharedIndexing(): SharedIndexing = transport.sharedIndexing()
+
+    override suspend fun setSharedIndexing(enabled: Boolean, wait: Boolean) {
+        transport.setSharedIndexing(enabled, wait)
+    }
+
+    override suspend fun serverVersion(): ServerVersion = transport.serverVersion()
+
+    override suspend fun optimizations(
+        name: String,
+        include: Set<OptimizationDetail>,
+        completedLimit: Int?,
+    ): CollectionOptimizations {
+        completedLimit?.let { require(it >= 0) { "completedLimit must be >= 0, was $it" } }
+        return transport.optimizations(name, include, completedLimit)
+    }
+
+    override suspend fun createNamedVector(
+        name: String,
+        vector: String,
+        config: NamedVectorConfig,
+        wait: Boolean,
+    ) {
+        require(vector.isNotEmpty()) { "a vector added to a collection needs a name" }
+        transport.createNamedVector(name, vector, config, wait)
+    }
+
+    override suspend fun deleteNamedVector(name: String, vector: String, wait: Boolean) {
+        require(vector.isNotEmpty()) { "the unnamed vector cannot be removed from a collection" }
+        transport.deleteNamedVector(name, vector, wait)
     }
 
     override suspend fun listAliases(): List<AliasDescription> = transport.listAliases()
@@ -396,11 +511,17 @@ internal class DefaultQdrantClient(
 
     override suspend fun quotas(): QuotaStatus = transport.quotas()
 
-    override suspend fun updateQuotas(config: QuotaConfig): QuotaStatus = transport.updateQuotas(config)
+    override suspend fun updateQuotas(config: QuotaConfig, wait: Boolean): QuotaStatus =
+        transport.updateQuotas(config, wait)
 
-    override suspend fun telemetry(): JsonObject = transport.telemetry()
+    override suspend fun telemetry(
+        detailsLevel: Int?,
+        perCollection: Boolean?,
+        anonymize: Boolean?,
+    ): JsonObject = transport.telemetry(detailsLevel, perCollection, anonymize)
 
-    override suspend fun metrics(): String = transport.metrics()
+    override suspend fun metrics(perCollection: Boolean?, anonymize: Boolean?): String =
+        transport.metrics(perCollection, anonymize)
 
     override suspend fun listIssues(): JsonElement = transport.listIssues()
 
@@ -446,11 +567,12 @@ internal class DefaultQdrantClient(
         priority: SnapshotPriority?,
         checksum: String?,
         wait: Boolean,
+        apiKey: String?,
     ) {
         require(location.isNotBlank()) {
             "recoverSnapshot needs a non-blank location (an http(s):// URL or file:/// path)"
         }
-        transport.recoverSnapshot(name, location, priority, checksum, wait)
+        transport.recoverSnapshot(name, location, priority, checksum, wait, apiKey)
     }
 
     override fun downloadSnapshot(name: String, snapshotName: String): Flow<ByteArray> =
@@ -485,12 +607,16 @@ internal class DefaultQdrantClient(
         priority: SnapshotPriority?,
         checksum: String?,
         wait: Boolean,
+        apiKey: String?,
     ) {
-        transport.recoverShardSnapshot(name, shardId, location, priority, checksum, wait)
+        transport.recoverShardSnapshot(name, shardId, location, priority, checksum, wait, apiKey)
     }
 
     override fun downloadShardSnapshot(name: String, shardId: Int, snapshotName: String): Flow<ByteArray> =
         transport.downloadShardSnapshot(name, shardId, snapshotName)
+
+    override fun downloadShardSnapshot(name: String, shardId: Int): Flow<ByteArray> =
+        transport.downloadShardSnapshot(name, shardId)
 
     override suspend fun uploadShardSnapshot(
         name: String,

@@ -4,6 +4,8 @@ import dev.kdrant.KdrantDsl
 import dev.kdrant.model.Memory
 import dev.kdrant.model.PayloadIndexParams
 import dev.kdrant.model.StemmingAlgorithm
+import dev.kdrant.model.Stopwords
+import dev.kdrant.model.TextScoring
 import dev.kdrant.model.Tokenizer
 
 /**
@@ -99,6 +101,9 @@ public class KeywordIndexBuilder {
      */
     public var enableHnsw: Boolean? = null
 
+    /** Index every object of this array on its own. See [PayloadIndexParams.nested]. */
+    public var nested: String? = null
+
     internal fun build(): PayloadIndexParams.Keyword =
         PayloadIndexParams.Keyword(
             isTenant = isTenant,
@@ -106,6 +111,7 @@ public class KeywordIndexBuilder {
             prefix = prefixMatching,
             memory = memory,
             enableHnsw = enableHnsw,
+            nested = nested,
         )
 }
 
@@ -133,6 +139,9 @@ public class IntegerIndexBuilder {
      */
     public var enableHnsw: Boolean? = null
 
+    /** Index every object of this array on its own. See [PayloadIndexParams.nested]. */
+    public var nested: String? = null
+
     internal fun build(): PayloadIndexParams.Integer {
         require(lookup != false || range != false) {
             "An integer index that answers neither lookups nor ranges answers nothing: leave one of " +
@@ -145,6 +154,7 @@ public class IntegerIndexBuilder {
             onDisk = onDisk,
             memory = memory,
             enableHnsw = enableHnsw,
+            nested = nested,
         )
     }
 }
@@ -167,11 +177,15 @@ public class FloatIndexBuilder {
      */
     public var enableHnsw: Boolean? = null
 
+    /** Index every object of this array on its own. See [PayloadIndexParams.nested]. */
+    public var nested: String? = null
+
     internal fun build(): PayloadIndexParams.Float = PayloadIndexParams.Float(
         isPrincipal = isPrincipal,
         onDisk = onDisk,
         memory = memory,
         enableHnsw = enableHnsw,
+        nested = nested,
     )
 }
 
@@ -190,8 +204,11 @@ public class GeoIndexBuilder {
      */
     public var enableHnsw: Boolean? = null
 
+    /** Index every object of this array on its own. See [PayloadIndexParams.nested]. */
+    public var nested: String? = null
+
     internal fun build(): PayloadIndexParams.Geo =
-        PayloadIndexParams.Geo(onDisk = onDisk, memory = memory, enableHnsw = enableHnsw)
+        PayloadIndexParams.Geo(onDisk = onDisk, memory = memory, enableHnsw = enableHnsw, nested = nested)
 }
 
 /** Parameters of a full-text index. */
@@ -221,6 +238,12 @@ public class TextIndexBuilder {
      */
     public var stemmer: StemmingAlgorithm? = null
 
+    /** Words to leave out of the index. The server's default is to index every word. See [Stopwords]. */
+    public var stopwords: Stopwords? = null
+
+    /** Rank matches with BM25 as well as finding them, which `queryText` needs. Qdrant 1.20 and later. */
+    public var scoring: TextScoring? = null
+
     /** Keep the index on disk instead of in RAM. */
     public var onDisk: Boolean? = null
 
@@ -232,6 +255,9 @@ public class TextIndexBuilder {
      * rather than walking the collection. Needs `payloadM` above zero on the collection's HNSW config.
      */
     public var enableHnsw: Boolean? = null
+
+    /** Index every object of this array on its own. See [PayloadIndexParams.nested]. */
+    public var nested: String? = null
 
     internal fun build(): PayloadIndexParams.Text {
         minTokenLen?.let { require(it > 0) { "minTokenLen must be > 0, was $it" } }
@@ -249,9 +275,12 @@ public class TextIndexBuilder {
             phraseMatching = phraseMatching,
             asciiFolding = asciiFolding,
             stemmer = stemmer,
+            stopwords = stopwords,
+            scoring = scoring,
             onDisk = onDisk,
             memory = memory,
             enableHnsw = enableHnsw,
+            nested = nested,
         )
     }
 }
@@ -271,8 +300,11 @@ public class BoolIndexBuilder {
      */
     public var enableHnsw: Boolean? = null
 
+    /** Index every object of this array on its own. See [PayloadIndexParams.nested]. */
+    public var nested: String? = null
+
     internal fun build(): PayloadIndexParams.Bool =
-        PayloadIndexParams.Bool(onDisk = onDisk, memory = memory, enableHnsw = enableHnsw)
+        PayloadIndexParams.Bool(onDisk = onDisk, memory = memory, enableHnsw = enableHnsw, nested = nested)
 }
 
 /** Parameters of a datetime index. */
@@ -293,12 +325,16 @@ public class DatetimeIndexBuilder {
      */
     public var enableHnsw: Boolean? = null
 
+    /** Index every object of this array on its own. See [PayloadIndexParams.nested]. */
+    public var nested: String? = null
+
     internal fun build(): PayloadIndexParams.Datetime =
         PayloadIndexParams.Datetime(
             isPrincipal = isPrincipal,
             onDisk = onDisk,
             memory = memory,
             enableHnsw = enableHnsw,
+            nested = nested,
         )
 }
 
@@ -320,10 +356,14 @@ public class UuidIndexBuilder {
      */
     public var enableHnsw: Boolean? = null
 
+    /** Index every object of this array on its own. See [PayloadIndexParams.nested]. */
+    public var nested: String? = null
+
     internal fun build(): PayloadIndexParams.Uuid = PayloadIndexParams.Uuid(
         isTenant = isTenant,
         onDisk = onDisk,
         memory = memory,
         enableHnsw = enableHnsw,
+        nested = nested,
     )
 }

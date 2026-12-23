@@ -45,6 +45,14 @@ public data class ScrollRequest(
      */
     @Transient
     public val routeAffinity: String? = null,
+
+    /**
+     * Which vectors to return, by name if need be. Overrides [withVector] when both are set.
+     *
+     * It is [Transient] because the two share one wire field, which the engine writes.
+     */
+    @Transient
+    public val withVectors: WithVector? = null,
 )
 
 /**

@@ -1,10 +1,14 @@
 package dev.kdrant.dsl
 
 import dev.kdrant.KdrantDsl
+import dev.kdrant.model.Bm25Options
+import dev.kdrant.model.Filter
 import dev.kdrant.model.InferenceInput
 import dev.kdrant.model.Payload
 import dev.kdrant.model.PointId
 import dev.kdrant.model.PointStruct
+import dev.kdrant.model.UpdateMode
+import dev.kdrant.model.UpsertCondition
 import dev.kdrant.model.VectorData
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -13,6 +17,32 @@ import kotlinx.serialization.json.JsonPrimitive
 @KdrantDsl
 public class UpsertBuilder {
     private val points: MutableList<PointStruct> = mutableListOf()
+    private var updateFilter: Filter? = null
+
+    /** Whether to insert, update or both. `null` (default) is both. See [UpdateMode]. */
+    public var mode: UpdateMode? = null
+
+    /**
+     * Replace a point that exists only when it matches this filter, and leave it as it is otherwise.
+     * Points that do not exist yet are inserted either way.
+     *
+     * It is how two writers avoid undoing each other. Each point carries a version, and a write replaces
+     * only what is older than itself, checked by the server in the same operation that writes:
+     *
+     * ```kotlin
+     * qdrant.upsert("docs", wait = true) {
+     *     updateFilter { must { "version" lt 7 } }
+     *     point(1) { vector(0.1f, 0.2f); payload("version" to 7) }
+     * }
+     * ```
+     */
+    public fun updateFilter(configure: FilterBuilder.() -> Unit) {
+        updateFilter = FilterBuilder().apply(configure).build()
+    }
+
+    /** `null` when nothing was asked, so that the request says nothing about it either. */
+    internal fun condition(): UpsertCondition? =
+        if (mode == null && updateFilter == null) null else UpsertCondition(mode, updateFilter)
 
     public fun point(id: PointId, configure: PointBuilder.() -> Unit) {
         points += PointBuilder(id).apply(configure).build()
@@ -72,6 +102,16 @@ public class PointBuilder internal constructor(private val id: PointId) {
      */
     public fun document(text: String, model: String, options: Map<String, JsonElement>? = null) {
         vector = VectorData.Inference(InferenceInput.Document(text, model, options))
+    }
+
+    /**
+     * Store the BM25 sparse vector Qdrant itself computes from [text], in the sparse vector called
+     * [vector]. It needs no inference provider. See [Bm25Options].
+     */
+    public fun bm25(vector: String, text: String, options: Bm25Options = Bm25Options()) {
+        val computed = VectorData.Inference(InferenceInput.bm25(text, options))
+        val others = (this.vector as? VectorData.Named)?.vectors.orEmpty()
+        this.vector = VectorData.Named(others + (vector to computed))
     }
 
     /** As [document], for an image given as a URL or as base64-encoded bytes. */

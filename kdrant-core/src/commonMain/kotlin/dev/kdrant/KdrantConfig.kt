@@ -38,7 +38,8 @@ public annotation class KdrantDsl
  *   transient I/O errors) with exponential backoff + jitter. `0` disables retries.
  * @property retryBaseDelay base delay before the first retry; each subsequent retry backs off
  *   exponentially, capped at [retryMaxDelay]. The server's `Retry-After` is honored when present.
- * @property retryMaxDelay upper bound on a single retry delay.
+ * @property retryMaxDelay upper bound on a single backoff delay. A longer `Retry-After` from the
+ *   server is waited out in full.
  * @property dispatcher dispatcher the client runs on; injectable for tests. The default is
  *   platform-dependent, see [ioDispatcher].
  */

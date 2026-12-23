@@ -22,8 +22,8 @@ import java.time.ZoneOffset
  *
  * REST filters are write-only — Qdrant never echoes one back, so `ConditionSerializer` only serializes.
  * That leaves this mapping with no round trip to be checked against, which is why [toModel] exists at
- * all: nothing in the engine reads a filter off the wire, but a table of 7 condition types and 12
- * matchers is exactly the kind of code where a swapped field goes unnoticed for a release. A reverse
+ * all: nothing in the engine reads a filter off the wire, but a table of every condition type and
+ * matcher is exactly the kind of code where a swapped field goes unnoticed for a release. A reverse
  * direction makes every branch checkable by test rather than by inspection.
  *
  * Three shapes do not line up, and each one is refused rather than approximated:

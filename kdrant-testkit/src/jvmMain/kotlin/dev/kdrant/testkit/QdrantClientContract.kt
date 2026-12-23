@@ -271,4 +271,100 @@ public abstract class QdrantClientContract {
     @Test
     public fun `the quantization families a collection can be created with are accepted`(): Unit =
         runBlocking { suite.quantizationFamiliesAreAccepted() }
+
+    // --- Qdrant 1.20 and 1.21 ----------------------------------------------------------------
+
+    @Test
+    public fun `a field scored by BM25 ranks the text that says most about the words asked for`(): Unit =
+        runBlocking { suite.bm25RanksAPayloadField() }
+
+    @Test
+    public fun `8-bit and 16-bit turbo storage are kept, and answer`(): Unit =
+        runBlocking { suite.turboStorageRoundTrips() }
+
+    @Test
+    public fun `a nested index matches one element of an array, not two halves of two`(): Unit =
+        runBlocking { suite.nestedIndexMatchesWithinAnElement() }
+
+    @Test
+    public fun `the code tokenizer finds a word inside an identifier`(): Unit =
+        runBlocking { suite.codeTokenizerSplitsIdentifiers() }
+
+    @Test
+    public fun `a substring filter is correct with and without an index`(): Unit =
+        runBlocking { suite.substringMatching() }
+
+    @Test
+    public fun `a collection says when it was created and where its id tracker lives`(): Unit =
+        runBlocking { suite.createdAtAndIdTracker() }
+
+    @Test
+    public fun `indexing algorithm, indexing effort and rescoring strategy are kept and can change`(): Unit =
+        runBlocking { suite.indexingChoicesRoundTrip() }
+
+    @Test
+    public fun `a sparse query cut to its heaviest dimensions ignores the others`(): Unit =
+        runBlocking { suite.maxSparseDimsKeepsTheHeaviest() }
+
+    @Test
+    public fun `a fused hit carries the score each prefetch gave it`(): Unit =
+        runBlocking { suite.prefetchScoresComeBack() }
+
+    @Test
+    public fun `a weighted fusion by score follows its weights`(): Unit =
+        runBlocking { suite.weightedFusionByScore() }
+
+    @Test
+    public fun `one failed search of a batch leaves the others their results`(): Unit =
+        runBlocking { suite.oneFailedSearchLeavesTheOthers() }
+
+    @Test
+    public fun `a collection that requires a tenant filter refuses a search without one`(): Unit =
+        runBlocking { suite.tenantFilterIsRequired() }
+
+    // --- Conditions, options and settings --------------------------------------------------------
+
+    @Test
+    public fun `a conditional upsert leaves a point its condition does not hold for as it was`(): Unit =
+        runBlocking { suite.conditionalUpsert() }
+
+    @Test
+    public fun `a conditional vector update leaves the other points as they were`(): Unit =
+        runBlocking { suite.conditionalVectorUpdate() }
+
+    @Test
+    public fun `a read and a write take the consistency, ordering and time they are given`(): Unit =
+        runBlocking { suite.requestOptionsAreAccepted() }
+
+    @Test
+    public fun `every setting a collection is created with can be read back`(): Unit =
+        runBlocking { suite.everySettingReadsBack() }
+
+    @Test
+    public fun `a named vector can be added to a collection that exists, and removed`(): Unit =
+        runBlocking { suite.namedVectorsComeAndGo() }
+
+    @Test
+    public fun `an ACORN search still answers only with what the filter allows`(): Unit =
+        runBlocking { suite.acornKeepsTheFilter() }
+
+    @Test
+    public fun `a payload can be merged under a key, and one key replaced`(): Unit =
+        runBlocking { suite.payloadUnderAKey() }
+
+    @Test
+    public fun `retrieve and search return only the named vectors asked for`(): Unit =
+        runBlocking { suite.onlyTheVectorsAskedFor() }
+
+    @Test
+    public fun `groups come with the point of another collection they belong to`(): Unit =
+        runBlocking { suite.groupsWithLookup() }
+
+    @Test
+    public fun `a deletion can be limited to one vector of the points a filter selects`(): Unit =
+        runBlocking { suite.deleteVectorsByFilter() }
+
+    @Test
+    public fun `a server says which version it runs`(): Unit =
+        runBlocking { suite.serverVersionIsReported() }
 }

@@ -2,6 +2,7 @@ package dev.kdrant.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 /** Request body for `PATCH /collections/{name}` — tune an existing collection's config. */
 @Serializable
@@ -22,6 +23,45 @@ public data class UpdateCollectionRequest(
     /** Replication, read fan-out and payload placement. See [CollectionParamsDiff]. */
     @SerialName("params")
     public val params: CollectionParamsDiff? = null,
+
+    /** Per-vector settings to change, by vector name. The empty string names the unnamed vector. */
+    @SerialName("vectors")
+    public val vectors: Map<String, VectorParamsDiff>? = null,
+
+    /** Sparse vector settings to change, by vector name. */
+    @SerialName("sparse_vectors")
+    public val sparseVectors: Map<String, SparseVectorParams>? = null,
+
+    /** Notes to merge into the ones already there. A key set to JSON `null` is removed. */
+    @SerialName("metadata")
+    public val metadata: JsonObject? = null,
+
+    /** Takes effect on the next search and rebuilds nothing. Qdrant 1.21 and later. */
+    @SerialName("rescoring_strategy")
+    public val rescoringStrategy: RescoringStrategy? = null,
+)
+
+/**
+ * The parts of one vector's configuration that can be changed after it exists. A field left null is left
+ * unchanged. The size, the distance and the datatype decide what is stored, so they are not here:
+ * changing one of them means writing the vectors again.
+ */
+@Serializable
+public data class VectorParamsDiff(
+    @SerialName("hnsw_config")
+    public val hnswConfig: HnswConfig? = null,
+
+    /** [QuantizationConfig.Disabled] removes it. */
+    @SerialName("quantization_config")
+    public val quantizationConfig: QuantizationConfig? = null,
+
+    /** Serve vectors from disk. [memory] says the same with three cases instead of two. */
+    @SerialName("on_disk")
+    public val onDisk: Boolean? = null,
+
+    /** Memory placement of the original vectors. Overrides [onDisk] when both are set. */
+    @SerialName("memory")
+    public val memory: Memory? = null,
 )
 
 /**
@@ -35,9 +75,7 @@ public data class UpdateCollectionRequest(
  * A field left null is left unchanged, which is the opposite of how [QuotaConfig] behaves and is worth
  * knowing before using either.
  *
- * `vectors` and `sparseVectors` are on Qdrant's own update request and deliberately not here: they change
- * what the collection stores rather than how it is placed, and they belong with the vector-config work
- * rather than with this.
+ * Settings of a single vector are in [VectorParamsDiff].
  */
 @Suppress("DEPRECATION") // Carries the deprecated flag for a caller on an older server.
 @Serializable
@@ -75,6 +113,10 @@ public data class CollectionParamsDiff(
     )
     @SerialName("on_disk_payload")
     public val onDiskPayload: Boolean? = null,
+
+    /** Placement of the id tracker. Qdrant 1.19.2 and later. */
+    @SerialName("id_tracker")
+    public val idTracker: IdTrackerParams? = null,
 ) {
     init {
         replicationFactor?.let { require(it >= 1) { "replicationFactor must be >= 1, was $it" } }

@@ -1,6 +1,8 @@
 package dev.kdrant.dsl
 
 import dev.kdrant.KdrantDsl
+import dev.kdrant.model.AcornSearchParams
+import dev.kdrant.model.Bm25Options
 import dev.kdrant.model.ContextPair
 import dev.kdrant.model.Direction
 import dev.kdrant.model.Expression
@@ -21,6 +23,7 @@ import dev.kdrant.model.SearchRequest
 import dev.kdrant.model.ShardKey
 import dev.kdrant.model.VectorInput
 import dev.kdrant.model.WithPayload
+import dev.kdrant.model.WithVector
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -32,6 +35,7 @@ import kotlinx.serialization.json.JsonPrimitive
 public class SearchBuilder {
     private var query: QueryInterface? = null
     private var mmr: Mmr? = null
+    private var withVectors: WithVector? = null
     private var filter: Filter? = null
     private var params: SearchParams? = null
     private var prefetch: MutableList<Prefetch>? = null
@@ -55,6 +59,12 @@ public class SearchBuilder {
     /** Whether to return the stored vectors. */
     public var withVector: Boolean? = null
 
+    /**
+     * Return the score each prefetch gave a point, in [dev.kdrant.model.ScoredPoint.prefetch], which is
+     * how to see what a fusion did. Qdrant 1.21 and later.
+     */
+    public var withPrefetchScores: Boolean? = null
+
     /** Search only the shards holding this key. `null` (default) searches every shard. */
     public var shardKey: ShardKey? = null
 
@@ -72,6 +82,11 @@ public class SearchBuilder {
      * the replica it pins to can go away, and the read is then served by another.
      */
     public var routeAffinity: String? = null
+
+    /** Return only the stored vectors with these names. Overrides [withVector]. */
+    public fun withVectors(vararg names: String) {
+        withVectors = WithVector.Include(names.toList())
+    }
 
     /** Search by an explicit dense query vector. */
     public fun query(values: List<Float>) { query = QueryInterface.Vector(values) }
@@ -101,6 +116,27 @@ public class SearchBuilder {
         query = QueryInterface.Inference(InferenceInput.Document(text, model, options))
     }
 
+    /**
+     * Search [field] by keyword: BM25 over its full-text index, which needs `scoring = TextScoring.BM25`.
+     * Qdrant 1.20 and later. See [QueryInterface.Text].
+     *
+     * ```kotlin
+     * search("docs") { queryText("connection reset", field = "body"); limit = 10 }
+     * ```
+     */
+    public fun queryText(text: String, field: String, k: Float? = null, b: Float? = null) {
+        query = QueryInterface.Text(text, k, b)
+        using = field
+    }
+
+    /**
+     * Search by [text] turned into a BM25 sparse vector by Qdrant itself, with no inference provider. Set
+     * [using] to the sparse vector's name. See [Bm25Options].
+     */
+    public fun queryBm25(text: String, options: Bm25Options = Bm25Options()) {
+        query = QueryInterface.Inference(InferenceInput.bm25(text, options))
+    }
+
     /** Reciprocal Rank Fusion over the [prefetch] sources — hybrid search. */
     public fun rrf(k: Int? = null, weights: List<Float>? = null) {
         query = QueryInterface.Fusion.rrf(k, weights)
@@ -108,6 +144,9 @@ public class SearchBuilder {
 
     /** Distribution-Based Score Fusion over the [prefetch] sources. */
     public fun dbsf() { query = QueryInterface.Fusion.dbsf }
+
+    /** Distribution-Based Score Fusion with one weight per [prefetch]. Qdrant 1.20.3 and later. */
+    public fun dbsf(weights: List<Float>) { query = QueryInterface.Fusion.dbsf(weights) }
 
     /** Order points by a payload [key]. */
     public fun orderBy(key: String, direction: Direction? = null) {
@@ -198,9 +237,9 @@ public class SearchBuilder {
         prefetch = (prefetch ?: mutableListOf()).apply { add(PrefetchBuilder().apply(configure).build()) }
     }
 
-    /** Look up query-by-id vectors from another collection. */
-    public fun lookupFrom(collection: String, vector: String? = null) {
-        lookupFrom = LookupLocation(collection, vector)
+    /** Look up query-by-id vectors from another collection, in the shards holding [shardKey] if it is set. */
+    public fun lookupFrom(collection: String, vector: String? = null, shardKey: ShardKey? = null) {
+        lookupFrom = LookupLocation(collection, vector, shardKey)
     }
 
     internal fun build(): SearchRequest {
@@ -241,6 +280,8 @@ public class SearchBuilder {
             lookupFrom = lookupFrom,
             shardKey = shardKey,
             routeAffinity = routeAffinity,
+            withPrefetchScores = withPrefetchScores,
+            withVectors = withVectors,
         )
     }
 }
@@ -294,6 +335,27 @@ public class PrefetchBuilder {
         query = QueryInterface.Inference(InferenceInput.Document(text, model, options))
     }
 
+    /**
+     * Search [field] by keyword: BM25 over its full-text index, which needs `scoring = TextScoring.BM25`.
+     * Qdrant 1.20 and later. See [QueryInterface.Text].
+     *
+     * ```kotlin
+     * search("docs") { queryText("connection reset", field = "body"); limit = 10 }
+     * ```
+     */
+    public fun queryText(text: String, field: String, k: Float? = null, b: Float? = null) {
+        query = QueryInterface.Text(text, k, b)
+        using = field
+    }
+
+    /**
+     * Search by [text] turned into a BM25 sparse vector by Qdrant itself, with no inference provider. Set
+     * [using] to the sparse vector's name. See [Bm25Options].
+     */
+    public fun queryBm25(text: String, options: Bm25Options = Bm25Options()) {
+        query = QueryInterface.Inference(InferenceInput.bm25(text, options))
+    }
+
     /** Restrict this prefetch to points matching the filter. */
     public fun filter(configure: FilterBuilder.() -> Unit) {
         filter = FilterBuilder().apply(configure).build()
@@ -314,9 +376,9 @@ public class PrefetchBuilder {
         prefetch = (prefetch ?: mutableListOf()).apply { add(PrefetchBuilder().apply(configure).build()) }
     }
 
-    /** Look up query-by-id vectors from another collection. */
-    public fun lookupFrom(collection: String, vector: String? = null) {
-        lookupFrom = LookupLocation(collection, vector)
+    /** Look up query-by-id vectors from another collection, in the shards holding [shardKey] if it is set. */
+    public fun lookupFrom(collection: String, vector: String? = null, shardKey: ShardKey? = null) {
+        lookupFrom = LookupLocation(collection, vector, shardKey)
     }
 
     internal fun build(): Prefetch = Prefetch(
@@ -360,12 +422,31 @@ public class SearchParamsBuilder {
         quantization = QuantizationSearchParams(rescore = true, oversampling = oversampling)
     }
 
+    /**
+     * Keep only this many dimensions of a sparse query. Faster, and no longer exact. See
+     * [SearchParams.maxSparseDims].
+     */
+    public var maxSparseDims: Int? = null
+
+    private var acorn: AcornSearchParams? = null
+
+    /**
+     * Search with ACORN, for filters that exclude most of the collection. See [AcornSearchParams].
+     *
+     * @param maxSelectivity use it only when the filter matches at most this share of the collection.
+     */
+    public fun acorn(maxSelectivity: Double? = null) {
+        acorn = AcornSearchParams(enable = true, maxSelectivity = maxSelectivity)
+    }
+
     internal fun build(): SearchParams = SearchParams(
         hnswEf = hnswEf,
         exact = exact,
         indexedOnly = indexedOnly,
         idf = idfCorpus?.let(::IdfParams),
         quantization = quantization,
+        acorn = acorn,
+        maxSparseDims = maxSparseDims,
     )
 }
 

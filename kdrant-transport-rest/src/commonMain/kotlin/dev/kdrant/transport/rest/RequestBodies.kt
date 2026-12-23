@@ -9,14 +9,17 @@ import dev.kdrant.model.PointVectors
 import dev.kdrant.model.SearchRequest
 import dev.kdrant.model.SnapshotPriority
 import dev.kdrant.model.WithPayload
+import dev.kdrant.model.WithVector
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 /** Body for `POST /collections/{name}/points/count`. */
 @Serializable
 internal data class CountRequest(
     @SerialName("filter") val filter: Filter? = null,
     @SerialName("exact") val exact: Boolean? = null,
+    @SerialName("shard_key") val shardKey: JsonElement? = null,
 )
 
 /** Body for `POST /collections/{name}/points` (retrieve by id). */
@@ -24,13 +27,15 @@ internal data class CountRequest(
 internal data class PointRequest(
     @SerialName("ids") val ids: List<PointId>,
     @SerialName("with_payload") val withPayload: WithPayload? = null,
-    @SerialName("with_vector") val withVector: Boolean? = null,
+    @SerialName("with_vector") val withVector: WithVector? = null,
+    @SerialName("shard_key") val shardKey: JsonElement? = null,
 )
 
 /** Body for `POST /collections/{name}/points/query/batch`. */
 @Serializable
 internal data class BatchQueryRequest(
     @SerialName("searches") val searches: List<SearchRequest>,
+    @SerialName("on_error") val onError: String? = null,
 )
 
 /** Body for `PUT /collections/{name}/index` (create a payload field index). */
@@ -58,6 +63,8 @@ internal data class CreateFieldIndexParamsRequest(
 @Serializable
 internal data class UpdateVectorsRequest(
     @SerialName("points") val points: List<PointVectors>,
+    @SerialName("shard_key") val shardKey: JsonElement? = null,
+    @SerialName("update_filter") val updateFilter: Filter? = null,
 )
 
 /** Body for `POST /collections/aliases` (atomic alias changes). */
@@ -73,6 +80,7 @@ internal data class FacetRequest(
     @SerialName("limit") val limit: Int? = null,
     @SerialName("filter") val filter: Filter? = null,
     @SerialName("exact") val exact: Boolean? = null,
+    @SerialName("shard_key") val shardKey: JsonElement? = null,
 )
 
 /** Body for `PUT /collections/{name}/snapshots/recover`. */
@@ -81,4 +89,5 @@ internal data class SnapshotRecoverRequest(
     @SerialName("location") val location: String,
     @SerialName("priority") val priority: SnapshotPriority? = null,
     @SerialName("checksum") val checksum: String? = null,
+    @SerialName("api_key") val apiKey: String? = null,
 )

@@ -7,6 +7,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
 import java.io.File
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
 
 /**
  * The client contract, run against several Qdrant versions instead of one.
@@ -44,9 +47,18 @@ class QdrantVersionMatrixIntegrationTest {
     @TestFactory
     fun `the client contract, against every supported Qdrant version`(): List<DynamicTest> {
         val results = mutableListOf<Result>()
-        val tests = VERSIONS.map { version ->
+        // Side by side, each against a server of its own: they share nothing, and one after the other
+        // they take as many times longer as there are versions.
+        val pool = Executors.newFixedThreadPool(VERSIONS.size)
+        val runs = VERSIONS.associateWith { version -> pool.submit(Callable { runContract(version) }) }
+        pool.shutdown()
+        val tests = runs.map { (version, run) ->
             DynamicTest.dynamicTest("qdrant $version") {
-                results += runContract(version)
+                results += try {
+                    run.get()
+                } catch (e: ExecutionException) {
+                    throw e.cause ?: e
+                }
             }
         }
         return tests + DynamicTest.dynamicTest("the matrix is published") {
@@ -77,19 +89,17 @@ class QdrantVersionMatrixIntegrationTest {
         }
     }
 
+    /** How much passes on each version, and then only the behaviours that some version lacks. */
     private fun renderTable(results: List<Result>): String = buildString {
-        appendLine("| Qdrant | The shared client contract |")
-        appendLine("| --- | --- |")
-        results.forEach { result ->
-            val verdict = if (result.failed.isEmpty()) {
-                "**${result.passed}/${result.passed} pass**"
-            } else {
-                "${result.passed}/${result.passed + result.failed.size} pass — " +
-                    result.failed.joinToString("; ") { "`$it` fails" }
-            }
-            appendLine("| `${result.version}` | $verdict |")
+        appendLine(row(listOf("The shared client contract") + results.map { "`${it.version}`" }))
+        appendLine(row(listOf("---") + results.map { ":---:" }))
+        appendLine(row(listOf("**Behaviours that pass**") + results.map { "**${it.passed}/${it.passed + it.failed.size}**" }))
+        results.flatMap { it.failed }.distinct().forEach { behaviour ->
+            appendLine(row(listOf(behaviour) + results.map { if (behaviour in it.failed) "no" else "yes" }))
         }
     }
+
+    private fun row(cells: List<String>): String = cells.joinToString(" | ", prefix = "| ", postfix = " |")
 
     /** Writes the table where a CI run can upload it and a person can read it. */
     private fun writeReport(table: String) {
