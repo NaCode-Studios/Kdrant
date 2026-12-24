@@ -163,6 +163,8 @@ jar swap. [STABILITY.md](STABILITY.md#upgrading-from-23) has both, and the behav
 - **CI asks again for a plugin that did not download.** Three of 59 jobs ended before they built anything,
   because a repository did not answer. Each job makes up to three attempts now, and the build and its tests
   still run once.
+- **The release opens the Windows build of Qdrant with what Windows has.** It called `unzip`, which GitHub's
+  Windows machines no longer carry.
 - **The version matrix had stopped measuring anything.** Gradle restored the test task FROM-CACHE on every
   run after the one that first produced the table, so the matrix never executed, wrote no report, uploaded
   no artifact, and the job reported success throughout. The README's table named Qdrant `v1.19.0` and 39

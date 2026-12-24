@@ -91,7 +91,9 @@ jobs:
               ;;
             Windows)
               curl -fsSL -o qdrant.zip "$RELEASES/qdrant-x86_64-pc-windows-msvc.zip"
-              unzip -q qdrant.zip
+              # The tar of Windows itself reads a zip. Git Bash has another tar, which does not, and GitHub's
+              # Windows image stopped carrying unzip between 2.3.0 and 2.4.0.
+              "$SYSTEMROOT/System32/tar.exe" -xf qdrant.zip
               ./qdrant.exe &
               ;;
           esac
