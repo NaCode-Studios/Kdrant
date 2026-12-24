@@ -75,7 +75,9 @@ jar swap. [STABILITY.md](STABILITY.md#upgrading-from-23) has both, and the behav
   is gone, which had come to bring a YAML parser with it. The comparison table is written by a task now, and
   the build fails when either column moves by more than 5%.
 - **The REST engine on the JVM is Ktor's OkHttp** and no longer its CIO, for the connections described under
-  Fixed. [STABILITY.md](STABILITY.md#upgrading-from-23) says who has something to change.
+  Fixed. [STABILITY.md](STABILITY.md#upgrading-from-23) says who has something to change. A GraalVM native
+  image of the client goes from 45 MB to 57, and a cold process from 8 ms to 12 for its first search, one run
+  of each. CI fails above 65 MB now, where it used to look at the time only.
 - **A write that ends in `wait_timeout` throws `KdrantException.Timeout`.** Qdrant answers 200 to it. A
   caller who had asked to wait was told the write had been applied, and it had not.
 - **A missing point is no longer reported as a missing collection.** Qdrant answers 404 to both, and

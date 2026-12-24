@@ -89,7 +89,7 @@ either has moved by more than 5% since.
 | Runtime classpath, the client included | <!-- footprint:kdrant --> 10.8 MB in 26 jars, 3.4 MB of it the Kotlin standard library and coroutines | <!-- footprint:official --> 24.6 MB in 23 jars, 10.9 MB of it shaded Netty |
 | API style | `suspend` functions and `Flow`, type-safe DSL | `ListenableFuture<T>`, protobuf builders |
 | Models | `kotlinx-serialization` data classes | generated protobuf messages |
-| GraalVM native image | a cold process answers a search in **single-digit milliseconds** from a 42 MB static binary, measured and bounded on every push | needs gRPC, Netty and protobuf native configuration you write and maintain |
+| GraalVM native image | a cold process answers a search in **about 12 ms** from a 57 MB binary, both measured and bounded on every push | needs gRPC, Netty and protobuf native configuration you write and maintain |
 
 That last row is a CI job rather than an adjective: [`native-image`](.github/workflows/ci.yml) compiles
 [`example-native-image`](example-native-image/) with `--no-fallback` and makes it search a real Qdrant

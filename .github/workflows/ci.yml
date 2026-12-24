@@ -392,7 +392,8 @@ jobs:
           QDRANT_PORT: "6333"
         run: |
           BINARY=example-native-image/build/native/nativeCompile/kdrant-native-smoke
-          SIZE_MB=$(du -m "$BINARY" | cut -f1)
+          SIZE_MB=$(( ($(stat -c %s "$BINARY") + 500000) / 1000000 ))
+          echo "KDRANT_BINARY_MB=$SIZE_MB"
           OUTPUT=$("$BINARY")
           echo "$OUTPUT"
           FIRST_SEARCH_MS=$(printf '%s\n' "$OUTPUT" | sed -n 's/^KDRANT_TIME_TO_FIRST_SEARCH_MS=//p')
@@ -413,6 +414,13 @@ jobs:
           if [ "$FIRST_SEARCH_MS" -gt "$CEILING_MS" ]; then
             echo "::error::first search took ${FIRST_SEARCH_MS} ms, over the ${CEILING_MS} ms ceiling " \
               "the README's claim rests on. Either something regressed or the claim needs rewriting."
+            exit 1
+          fi
+          # The size went from 45 to 57 MB when OkHttp came in, and nothing said so.
+          CEILING_MB=65
+          if [ "$SIZE_MB" -gt "$CEILING_MB" ]; then
+            echo "::error::the binary is ${SIZE_MB} MB, over the ${CEILING_MB} MB ceiling. The README " \
+              "publishes its size: find what grew, or write the new number in both places."
             exit 1
           fi
           {
