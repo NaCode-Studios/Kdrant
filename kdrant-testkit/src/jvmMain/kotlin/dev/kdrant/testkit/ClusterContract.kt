@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.assertThrows
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * What the client can do to a cluster that is well: place points by shard key, and move shards about.
@@ -210,7 +210,9 @@ public abstract class ClusterContract {
     private suspend fun QdrantClient.waitFor(name: String, what: String, done: (CollectionClusterInfo) -> Boolean) {
         var last: CollectionClusterInfo? = null
         try {
-            withTimeout(30.seconds) {
+            // Long because of the copy and not of Qdrant: an empty shard is 200 MB of preallocated log, and a busy
+            // disk has taken more than half a minute over it.
+            withTimeout(2.minutes) {
                 while (!done(collectionClusterInfo(name).also { last = it })) delay(100.milliseconds)
             }
         } catch (e: TimeoutCancellationException) {
