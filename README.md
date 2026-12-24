@@ -84,9 +84,9 @@ either has moved by more than 5% since.
 
 | | Kdrant (`kdrant-transport-rest`) | Official `io.qdrant:client` |
 | --- | --- | --- |
-| Wire protocol | REST/HTTP over Ktor CIO | gRPC (HTTP/2) |
-| Heavy dependencies | none, pure Kotlin (Ktor + kotlinx) | `grpc-netty-shaded` (bundled Netty), `grpc-protobuf`/`grpc-stub`, `protobuf-java`, Guava, slf4j |
-| Runtime classpath, the client included | <!-- footprint:kdrant --> 9.7 MB in 25 jars, 3.4 MB of it the Kotlin standard library and coroutines | <!-- footprint:official --> 24.6 MB in 23 jars, 10.9 MB of it shaded Netty |
+| Wire protocol | REST/HTTP over Ktor and OkHttp | gRPC (HTTP/2) |
+| Heavy dependencies | none: Ktor, kotlinx and OkHttp, all Kotlin | `grpc-netty-shaded` (bundled Netty), `grpc-protobuf`/`grpc-stub`, `protobuf-java`, Guava, slf4j |
+| Runtime classpath, the client included | <!-- footprint:kdrant --> 10.8 MB in 26 jars, 3.4 MB of it the Kotlin standard library and coroutines | <!-- footprint:official --> 24.6 MB in 23 jars, 10.9 MB of it shaded Netty |
 | API style | `suspend` functions and `Flow`, type-safe DSL | `ListenableFuture<T>`, protobuf builders |
 | Models | `kotlinx-serialization` data classes | generated protobuf messages |
 | GraalVM native image | a cold process answers a search in **single-digit milliseconds** from a 42 MB static binary, measured and bounded on every push | needs gRPC, Netty and protobuf native configuration you write and maintain |
@@ -190,11 +190,11 @@ platform before Kdrant sees the request. On Linux the engine is Curl, which link
 libcurl, present on every mainstream distribution and worth checking in a slim container image.
 
 Android takes the same coordinate and gets the JVM artifact, from Android 7 (API 24) up. R8 needs no rules
-from you. Two settings do need saying: `compileOptions` at Java 17, because Kdrant's reified functions are
-compiled into your code, and Kotlin 2.3 or newer, which AGP 9.5 does not bring by itself.
-[`example-android`](example-android/) sets both, is shrunk in full mode, and runs on an emulator on every
-push. Android's rule against cleartext does not reach this engine, which opens its own sockets: an
-`http://` Qdrant connects without a warning and the API key goes with it, so set `useTls`.
+from you. Three settings do need saying: `compileSdk` 37, which OkHttp asks for, `compileOptions` at Java 17,
+because Kdrant's reified functions are compiled into your code, and Kotlin 2.3 or newer, which AGP 9.5 does
+not bring by itself. [`example-android`](example-android/) sets all three, is shrunk in full mode, and runs on
+an emulator on every push. A plaintext `http://` Qdrant is refused there too, until your network security
+configuration allows its host.
 
 Kdrant is a client. It runs well on small hardware, an ARM gateway or a container that queries a Qdrant
 elsewhere, and it never holds an index itself. A robot, a kiosk or a handset that has to answer with no

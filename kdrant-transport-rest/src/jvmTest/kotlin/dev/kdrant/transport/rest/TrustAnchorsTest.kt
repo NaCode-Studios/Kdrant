@@ -2,6 +2,7 @@ package dev.kdrant.transport.rest
 
 import dev.kdrant.KdrantException
 import dev.kdrant.TrustAnchors
+import io.ktor.client.engine.okhttp.OkHttpConfig
 import io.ktor.network.tls.certificates.KeyType
 import io.ktor.network.tls.certificates.buildKeyStore
 import io.ktor.server.engine.EmbeddedServer
@@ -27,6 +28,8 @@ import java.security.MessageDigest
 import java.security.PrivateKey
 import java.security.cert.X509Certificate
 import java.util.Base64
+import javax.net.ssl.SSLContext
+import javax.net.ssl.X509TrustManager
 import javax.security.auth.x500.X500Principal
 
 /**
@@ -41,8 +44,7 @@ import javax.security.auth.x500.X500Principal
  * would test Docker's volume mounts. The CI job that runs the client contract against a TLS Qdrant is
  * where the two meet.
  *
- * The server is Netty because Ktor's CIO server has no HTTPS at all. That is a fact about the test
- * harness and not about the client, which is CIO on the JVM either way.
+ * The server is Netty because Ktor's CIO server has no HTTPS at all.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class TrustAnchorsTest {
@@ -143,6 +145,28 @@ class TrustAnchorsTest {
         presenting(issued.key, issued.certificate, authority.certificate) { port ->
             assertEquals(1, listCollections(pin(authority), port).size)
         }
+    }
+
+    @Test
+    fun `what the caller sets on the engine does not undo a pin`() {
+        val trustEverything = object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = Unit
+            override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) = Unit
+            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+        }
+        val tls = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trustEverything), null) }
+
+        fun list(anchors: TrustAnchors) = Kdrant(host = "localhost", port = port, configureClient = {
+            engine { (this as OkHttpConfig).config { sslSocketFactory(tls.socketFactory, trustEverything) } }
+        }) {
+            useTls = true
+            trustAnchors = anchors
+            maxRetries = 0
+        }.use { runBlocking { it.listCollections() } }
+
+        // The first line proves the setting reaches the engine, or the second would pass whatever happened to it.
+        assertEquals(1, list(TrustAnchors.System).size)
+        assertThrows(KdrantException::class.java) { list(pin(issue("other", KeyType.Server))) }
     }
 
     // The next three are one attack in three shapes. A certificate is public: whoever sits between the client

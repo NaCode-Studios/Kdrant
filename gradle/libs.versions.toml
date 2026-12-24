@@ -34,7 +34,7 @@ kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-t
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
-ktor-client-cio = { module = "io.ktor:ktor-client-cio", version.ref = "ktor" }
+ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
 # One engine per target family. Ktor's client API is the same across all four, which is what lets
 # RestQdrantTransport live in commonMain and pick an engine per target instead of per code path.
 ktor-client-darwin = { module = "io.ktor:ktor-client-darwin", version.ref = "ktor" }

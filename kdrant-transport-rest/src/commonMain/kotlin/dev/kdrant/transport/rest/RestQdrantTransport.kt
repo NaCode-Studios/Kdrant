@@ -121,11 +121,10 @@ import kotlin.time.Duration.Companion.seconds
  *   code leaves it null and gets the target's engine.
  * @param upsertBatchSize maximum points per upsert request; larger batches are split to stay
  *   under Qdrant's 32 MiB REST payload cap.
- * @param maxConnectionsPerRoute connection-pool size per host on the JVM engine; `null` keeps the
- *   engine default. Ignored when [engine] is supplied, since the pool belongs to the engine, and on
+ * @param maxConnectionsPerRoute how many connections the JVM engine opens to the host at most; `null` is
+ *   100. Ignored when [engine] is supplied, since the pool belongs to the engine, and on
  *   the native engines, which do not expose one.
- * @param keepAliveTime how long the JVM engine keeps an idle pooled connection; `null` keeps the
- *   engine default.
+ * @param keepAliveTime how long the JVM engine keeps an idle pooled connection; `null` is three seconds.
  * @param requestId called to produce the `X-Request-Id` value of each request; `null` sends no header.
  */
 // One class on purpose: it is the whole wire mapping for one protocol, and every method is the same
@@ -226,7 +225,7 @@ internal class RestQdrantTransport(
                 }
             }
         }
-        // Applied last so callers can install plugins (metrics, tracing), tune the CIO engine, or
+        // Applied last so callers can install plugins (metrics, tracing), tune the engine, or
         // override any default set above.
         configureClient?.invoke(this)
     }

@@ -5,7 +5,8 @@
 
     <application
         android:allowBackup="false"
-        android:label="Kdrant probe">
+        android:label="Kdrant probe"
+        android:networkSecurityConfig="@xml/network_security">
         <activity
             android:name=".ProbeActivity"
             android:exported="true">

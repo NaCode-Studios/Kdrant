@@ -46,7 +46,7 @@ kotlin {
         // Curl links against libcurl, which has to be present on the host: it ships with macOS and with
         // every mainstream Linux distribution, but a slim container image may not have it.
         jvmMain.dependencies {
-            implementation(libs.ktor.client.cio)
+            implementation(libs.ktor.client.okhttp)
         }
         appleMain.dependencies {
             implementation(libs.ktor.client.darwin)

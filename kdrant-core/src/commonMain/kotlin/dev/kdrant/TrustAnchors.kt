@@ -20,8 +20,8 @@ package dev.kdrant
  *
  * | Target | Engine | System trust means |
  * | --- | --- | --- |
- * | JVM | CIO | the JDK's `cacerts` truststore |
- * | Android | CIO, from the JVM artifact | the certificates the device came with |
+ * | JVM | OkHttp | the JDK's `cacerts` truststore |
+ * | Android | OkHttp, from the JVM artifact | the certificates the device came with |
  * | iOS, macOS | Darwin | the system keychain, plus App Transport Security |
  * | Linux | Curl | the CA bundle libcurl was built against, usually `/etc/ssl/certs` |
  * | Windows | WinHttp | the machine and user certificate stores |

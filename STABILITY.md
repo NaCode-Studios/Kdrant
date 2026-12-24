@@ -161,7 +161,7 @@ Within a major version:
 the parentheses, which is how the documentation writes it, is unaffected. One passed inside them by position
 needs its name: `configure = block`.
 
-**Three behaviours changed, and none of them is in a dump.**
+**Four behaviours changed, and none of them is in a dump.**
 
 - A missing point, and a missing snapshot, raise `InvalidRequest` and no longer `CollectionNotFound`. Qdrant
   answers 404 to all three. Code that caught `CollectionNotFound` around a query by point id has to catch
@@ -170,6 +170,10 @@ needs its name: `configure = block`.
   return as if it had been applied. The write is queued and will be applied, so it need not be sent again.
 - A delete by a filter that is empty one level down, and a name that is `.` or `..`, are refused before
   anything is sent.
+- The REST engine on the JVM is Ktor's OkHttp and no longer its CIO. A `configureClient` that set options of
+  `CIOEngineConfig` has to set those of `OkHttpConfig`. An Android application that already used the JVM
+  artifact has to compile against API 37, and to allow the host of an `http://` Qdrant in its network security
+  configuration.
 
 A value this client does not know, in a collection a newer Qdrant created, now reads as `UNKNOWN`. A `when`
 with no `else` needs a branch for it over `Distance`, `VectorDatatype`, `Memory`, `Modifier`, `Tokenizer`,
@@ -326,6 +330,6 @@ serializer needs come with `kotlinx-serialization`. It would cost everybody who 
 SDK, and tie each release to a version of the Android Gradle Plugin. What would change the answer is
 something to put in it: rules of Kdrant's own, or an engine that only exists there.
 
-API 24 is a floor in the sense of [the guarantee](#the-guarantee): raising it takes a major. It comes from the
-socket calls in Ktor's CIO engine, and `kdrant-migrate`, whose checkpoint file needs `java.nio.file`, starts
-at API 26. The gRPC engine is not tried on Android and nothing is promised for it.
+API 24 is a floor in the sense of [the guarantee](#the-guarantee): raising it takes a major. It is the oldest
+level the example runs at. `kdrant-migrate`, whose checkpoint file needs `java.nio.file`, starts at API 26.
+The gRPC engine is not tried on Android and nothing is promised for it.

@@ -70,11 +70,12 @@ jar swap. [STABILITY.md](STABILITY.md#upgrading-from-23) has both, and the behav
 
 ### Changed
 
-- **The default engine is smaller, and its size is measured** (M75). It no longer uses Ktor's content
-  negotiation, which had come to bring a YAML parser and okio with it: 25 jars and 9.7 MB, where the same
-  dependencies would have been 35 and 12.1. **The README said 3 to 5 MB, and that was never true**:
-  `2.3.0` resolves to 9.1 MB. The comparison table is written by a task now, and the build fails when
-  either column moves by more than 5%.
+- **The size of the default engine is measured** (M75). It is 10.8 MB in 26 jars. **The README said 3 to 5
+  MB, and that was never true**: `2.3.0` resolves to 9.1 MB. OkHttp adds 1.4 MB and Ktor's content negotiation
+  is gone, which had come to bring a YAML parser with it. The comparison table is written by a task now, and
+  the build fails when either column moves by more than 5%.
+- **The REST engine on the JVM is Ktor's OkHttp** and no longer its CIO, for the connections described under
+  Fixed. [STABILITY.md](STABILITY.md#upgrading-from-23) says who has something to change.
 - **A write that ends in `wait_timeout` throws `KdrantException.Timeout`.** Qdrant answers 200 to it. A
   caller who had asked to wait was told the write had been applied, and it had not.
 - **A missing point is no longer reported as a missing collection.** Qdrant answers 404 to both, and
@@ -92,6 +93,10 @@ jar swap. [STABILITY.md](STABILITY.md#upgrading-from-23) has both, and the behav
 
 ### Fixed
 
+- **The REST engine keeps its connections on the JVM.** It opened a new one for every request, which is what
+  Ktor's CIO engine does, so each request paid for a TCP and a TLS handshake and `keepAliveTime` did nothing.
+  A search over HTTPS with a server 20 ms away took 98 ms and takes 26. On the same machine it took 3.0 ms and
+  takes 0.5, and over plain HTTP 0.6 and 0.4.
 - **`searchAs` brings back the payload it decodes.** It never asked the server for one, so every hit came
   back with `payload = null` unless the call also set `withPayload`. The example in the README did not. An
   explicit `withPayload` still wins.

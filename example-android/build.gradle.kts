@@ -11,7 +11,8 @@ plugins {
 
 android {
     namespace = "dev.kdrant.example.android"
-    compileSdk = 35
+    // What OkHttp asks for, and the build stops below it. It says nothing about the devices, which minSdk does.
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "dev.kdrant.example.android"
