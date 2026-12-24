@@ -4,6 +4,7 @@ import dev.kdrant.testkit.QdrantClientContractSuite
 import dev.kdrant.testkit.QdrantServer
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
 import java.io.File
@@ -27,8 +28,8 @@ import java.util.concurrent.Executors
  * runs the same contract against the pinned version and against `latest`, and that one is red when it
  * should be.
  *
- * What is asserted here is only that the run produced a result for every version, so a matrix that
- * silently ran nothing cannot pass.
+ * What is asserted here is only that the run produced a result for every version, so a matrix with a hole
+ * in it cannot pass. Where no Qdrant can be started at all it is skipped, like every other integration test.
  *
  * ### Writing the table
  *
@@ -62,6 +63,7 @@ class QdrantVersionMatrixIntegrationTest {
             }
         }
         return tests + DynamicTest.dynamicTest("the matrix is published") {
+            assumeTrue(results.isNotEmpty(), "no Qdrant could be started here, so there is no matrix to publish")
             assertTrue(
                 results.size == VERSIONS.size,
                 "the matrix ran ${results.size} of ${VERSIONS.size} versions; a table with a hole in it " +
