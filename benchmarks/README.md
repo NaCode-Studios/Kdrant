@@ -30,16 +30,16 @@ Dispatch the workflow on the branch. Its last job compares the run with `baselin
 the summary of the run, with every operation that left its band marked as moved. It reports and does not fail.
 
 It does not compare milliseconds, because a run that was given faster runners would look like an improvement.
-Two runs on 2026-12-24 had the official client 25% apart, and nothing had changed in it. So every time is divided
+Two runs on 2026-12-24 had the official client 20% apart, and nothing had changed in it. So every time is divided
 by what the official client needed on the same machine, taken as the geometric mean of its four operations, and
 the comparison is between those.
 
 The band is measured, and each operation has its own. The ten machines of a run are split into two groups of
 five in every possible way. Each split is two runs that differ in nothing but the machines, so the widest gap
 between the medians of any two such groups is how far two runs of the same code can land from each other. The
-comparison takes the wider of the baseline's band and the new run's. In the baseline most are
-between 1% and 21%. The 500-point upserts over gRPC are the exception, at 36% for the official client and 45% for
-Kdrant, so a change there has to be large to be seen.
+comparison takes the wider of the baseline's band and the new run's. In the baseline most are between 1% and 21%.
+The 500-point upserts over gRPC are the exception, at 36% for the official client and 45% for Kdrant, so a change
+there has to be large to be seen.
 
 The official client is the yardstick, so an upgrade of it can move every row of Kdrant the same way, and an
 upgrade of Qdrant may do the same. Take a new baseline with such an upgrade.
