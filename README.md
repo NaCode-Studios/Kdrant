@@ -50,14 +50,12 @@ configured, Kdrant can send the text and the model name and let the server produ
 > **See it end to end.** [`example-rag`](example-rag/) is a small runnable Retrieval-Augmented-Generation
 > service (ingest, embed, store, retrieve) built on Kdrant, with a `docker-compose` for Qdrant.
 
-> **Status — `2.3`, stable.** Both engines cover Qdrant's API through 1.21. Which Qdrant that is, is one
+> **Status — `2.4`, stable.** Both engines cover Qdrant's API through 1.21. Which Qdrant that is, is one
 > fact the build checks rather than a claim, and so is what "cover" means: every operation and request
 > field in Qdrant's own definitions is either sent by a test or
 > [listed as left out, with the reason](kdrant-transport-rest/src/jvmTest/resources/qdrant-openapi-excluded.txt).
-> This page describes `main`, and what `2.3.0` does not have yet is under
-> [Unreleased](CHANGELOG.md#unreleased). The public API is stable under SemVer and tracked per target; see
-> [STABILITY.md](STABILITY.md). The plan is on the
-> [board](https://github.com/orgs/NaCode-Studios/projects/4).
+> The public API is stable under SemVer and tracked per target; see [STABILITY.md](STABILITY.md). The plan
+> is on the [board](https://github.com/orgs/NaCode-Studios/projects/4).
 
 ## Why Kdrant
 
@@ -115,7 +113,7 @@ Requires JDK 17+. Artifacts are on Maven Central under `io.github.nacode-studios
 
 ```kotlin
 dependencies {
-    implementation("io.github.nacode-studios:kdrant-transport-rest:2.3.0")
+    implementation("io.github.nacode-studios:kdrant-transport-rest:2.4.0")
 }
 ```
 
@@ -152,7 +150,7 @@ Everything below is optional and additive.
 
 ```kotlin
 dependencies {
-    implementation(platform("io.github.nacode-studios:kdrant-bom:2.3.0"))
+    implementation(platform("io.github.nacode-studios:kdrant-bom:2.4.0"))
     implementation("io.github.nacode-studios:kdrant-transport-rest")
     implementation("io.github.nacode-studios:kdrant-spring-ai")
 }

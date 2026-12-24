@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-24
+
 Qdrant 1.20 and 1.21, everything that was missing before them, and a check that fails the build when the
 next version adds something this client does not name. Beside that, the tools for questions a caller could
 only answer by finding out in production: whether a filter has an index behind it, how much an index
@@ -76,8 +78,9 @@ jar swap. [STABILITY.md](STABILITY.md#upgrading-from-23) has both, and the behav
   the build fails when either column moves by more than 5%.
 - **The REST engine on the JVM is Ktor's OkHttp** and no longer its CIO, for the connections described under
   Fixed. [STABILITY.md](STABILITY.md#upgrading-from-23) says who has something to change. A GraalVM native
-  image of the client goes from 45 MB to 57, and a cold process from 8 ms to 12 for its first search, one run
-  of each. CI fails above 65 MB now, where it used to look at the time only.
+  image of the client goes from 45 MB to 57 with it, and the first search of a cold process from 8 ms to 12,
+  one run of each. The 37 ms in the README of `2.3.0` also counted creating a collection and writing to it. CI
+  fails above 65 MB or 150 ms now, where it used to print both and pass.
 - **A write that ends in `wait_timeout` throws `KdrantException.Timeout`.** Qdrant answers 200 to it. A
   caller who had asked to wait was told the write had been applied, and it had not.
 - **A missing point is no longer reported as a missing collection.** Qdrant answers 404 to both, and
@@ -157,6 +160,9 @@ jar swap. [STABILITY.md](STABILITY.md#upgrading-from-23) has both, and the behav
 - **One issue about new Qdrant versions** (M76). The weekly check opened one per release, and five were open
   at once. It keeps a single one, with what the client contract makes of the new version and what its
   release notes ask of a client.
+- **CI asks again for a plugin that did not download.** Three of 59 jobs ended before they built anything,
+  because a repository did not answer. Each job makes up to three attempts now, and the build and its tests
+  still run once.
 - **The version matrix had stopped measuring anything.** Gradle restored the test task FROM-CACHE on every
   run after the one that first produced the table, so the matrix never executed, wrote no report, uploaded
   no artifact, and the job reported success throughout. The README's table named Qdrant `v1.19.0` and 39
@@ -1019,7 +1025,8 @@ helper).
   `is_empty` / `is_null`, `has_id`, `has_vector`, per-element `nested`, and recursive sub-filters).
 - Typed error hierarchy `KdrantException`.
 
-[Unreleased]: https://github.com/NaCode-Studios/Kdrant/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/NaCode-Studios/Kdrant/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/NaCode-Studios/Kdrant/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/NaCode-Studios/Kdrant/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/NaCode-Studios/Kdrant/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/NaCode-Studios/Kdrant/compare/v2.0.0...v2.1.0
