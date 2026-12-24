@@ -2,6 +2,7 @@
 
 package dev.kdrant.transport.rest
 
+import dev.kdrant.KdrantException
 import dev.kdrant.QdrantClient
 import dev.kdrant.internal.InternalKdrantApi
 import dev.kdrant.internal.KdrantJson
@@ -23,6 +24,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.decodeFromString
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 class UpsertTransportTest {
 
@@ -49,6 +51,18 @@ class UpsertTransportTest {
         assertEquals("/collections/docs/points", captured.url.encodedPath)
         assertEquals("true", captured.url.parameters["wait"])
         assertEquals(3, bodyPointCount(captured))
+    }
+
+    @Test
+    fun `a write still waiting when time ran out is not reported as done`() {
+        val body = """{"result":{"operation_id":1,"status":"wait_timeout"},"status":"ok"}"""
+        fun upsert(wait: Boolean) = RestQdrantTransport(
+            kdrantConfig("h", 6333) {},
+            MockEngine { respond(body, HttpStatusCode.OK, jsonHeaders) },
+        ).use { runBlocking { it.upsert("docs", points(1), wait) } }
+
+        assertThrows<KdrantException.Timeout> { upsert(wait = true) }
+        upsert(wait = false)
     }
 
     @Test

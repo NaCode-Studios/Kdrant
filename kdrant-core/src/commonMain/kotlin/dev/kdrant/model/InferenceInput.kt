@@ -29,7 +29,7 @@ import kotlinx.serialization.json.JsonElement
  * ```
  *
  * The request needs a Qdrant with an inference provider configured; a plain container has none and
- * rejects it. That is the server's deployment rather than the client's capability, which is why this
+ * rejects it. The one exception is [bm25], a model that runs inside Qdrant itself. That is the server's deployment rather than the client's capability, which is why this
  * is a request shape the contract tests validate against Qdrant's own schema and a round trip that
  * runs only where a provider exists.
  *
@@ -72,6 +72,15 @@ public sealed interface InferenceInput {
         @SerialName("model") override val model: String,
         @SerialName("options") override val options: Map<String, JsonElement>? = null,
     ) : InferenceInput
+
+    public companion object {
+        /**
+         * Text for Qdrant to turn into a BM25 sparse vector, which needs no inference provider. The
+         * sparse vector it is stored in should have [Modifier.IDF].
+         */
+        public fun bm25(text: String, options: Bm25Options = Bm25Options()): Document =
+            Document(text, Bm25Options.MODEL, options.asOptions())
+    }
 }
 
 /**

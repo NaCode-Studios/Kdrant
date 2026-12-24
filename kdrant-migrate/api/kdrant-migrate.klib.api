@@ -16,6 +16,51 @@ abstract interface dev.kdrant.migrate/MigrationCheckpointStore { // dev.kdrant.m
     }
 }
 
+final class dev.kdrant.migrate/CollectionDeclaration { // dev.kdrant.migrate/CollectionDeclaration|null[0]
+    constructor <init>(dev.kdrant.model/CreateCollectionRequest, kotlin.collections/Map<kotlin/String, dev.kdrant.model/PayloadIndexParams> = ...) // dev.kdrant.migrate/CollectionDeclaration.<init>|<init>(dev.kdrant.model.CreateCollectionRequest;kotlin.collections.Map<kotlin.String,dev.kdrant.model.PayloadIndexParams>){}[0]
+
+    final val config // dev.kdrant.migrate/CollectionDeclaration.config|{}config[0]
+        final fun <get-config>(): dev.kdrant.model/CreateCollectionRequest // dev.kdrant.migrate/CollectionDeclaration.config.<get-config>|<get-config>(){}[0]
+    final val payloadIndexes // dev.kdrant.migrate/CollectionDeclaration.payloadIndexes|{}payloadIndexes[0]
+        final fun <get-payloadIndexes>(): kotlin.collections/Map<kotlin/String, dev.kdrant.model/PayloadIndexParams> // dev.kdrant.migrate/CollectionDeclaration.payloadIndexes.<get-payloadIndexes>|<get-payloadIndexes>(){}[0]
+
+    final object Companion { // dev.kdrant.migrate/CollectionDeclaration.Companion|null[0]
+        final fun fromJson(kotlin/String): dev.kdrant.migrate/CollectionDeclaration // dev.kdrant.migrate/CollectionDeclaration.Companion.fromJson|fromJson(kotlin.String){}[0]
+    }
+}
+
+final class dev.kdrant.migrate/CollectionPlan { // dev.kdrant.migrate/CollectionPlan|null[0]
+    final val changes // dev.kdrant.migrate/CollectionPlan.changes|{}changes[0]
+        final fun <get-changes>(): kotlin.collections/List<dev.kdrant.migrate/Difference> // dev.kdrant.migrate/CollectionPlan.changes.<get-changes>|<get-changes>(){}[0]
+    final val collection // dev.kdrant.migrate/CollectionPlan.collection|{}collection[0]
+        final fun <get-collection>(): kotlin/String // dev.kdrant.migrate/CollectionPlan.collection.<get-collection>|<get-collection>(){}[0]
+    final val declaration // dev.kdrant.migrate/CollectionPlan.declaration|{}declaration[0]
+        final fun <get-declaration>(): dev.kdrant.migrate/CollectionDeclaration // dev.kdrant.migrate/CollectionPlan.declaration.<get-declaration>|<get-declaration>(){}[0]
+    final val differences // dev.kdrant.migrate/CollectionPlan.differences|{}differences[0]
+        final fun <get-differences>(): kotlin.collections/List<dev.kdrant.migrate/Difference> // dev.kdrant.migrate/CollectionPlan.differences.<get-differences>|<get-differences>(){}[0]
+    final val exists // dev.kdrant.migrate/CollectionPlan.exists|{}exists[0]
+        final fun <get-exists>(): kotlin/Boolean // dev.kdrant.migrate/CollectionPlan.exists.<get-exists>|<get-exists>(){}[0]
+    final val matches // dev.kdrant.migrate/CollectionPlan.matches|{}matches[0]
+        final fun <get-matches>(): kotlin/Boolean // dev.kdrant.migrate/CollectionPlan.matches.<get-matches>|<get-matches>(){}[0]
+    final val refusals // dev.kdrant.migrate/CollectionPlan.refusals|{}refusals[0]
+        final fun <get-refusals>(): kotlin.collections/List<dev.kdrant.migrate/Difference> // dev.kdrant.migrate/CollectionPlan.refusals.<get-refusals>|<get-refusals>(){}[0]
+    final val undeclared // dev.kdrant.migrate/CollectionPlan.undeclared|{}undeclared[0]
+        final fun <get-undeclared>(): kotlin.collections/List<kotlin/String> // dev.kdrant.migrate/CollectionPlan.undeclared.<get-undeclared>|<get-undeclared>(){}[0]
+}
+
+final class dev.kdrant.migrate/Difference { // dev.kdrant.migrate/Difference|null[0]
+    final val declared // dev.kdrant.migrate/Difference.declared|{}declared[0]
+        final fun <get-declared>(): kotlinx.serialization.json/JsonElement // dev.kdrant.migrate/Difference.declared.<get-declared>|<get-declared>(){}[0]
+    final val live // dev.kdrant.migrate/Difference.live|{}live[0]
+        final fun <get-live>(): kotlinx.serialization.json/JsonElement? // dev.kdrant.migrate/Difference.live.<get-live>|<get-live>(){}[0]
+    final val refusal // dev.kdrant.migrate/Difference.refusal|{}refusal[0]
+        final fun <get-refusal>(): kotlin/String? // dev.kdrant.migrate/Difference.refusal.<get-refusal>|<get-refusal>(){}[0]
+    final val setting // dev.kdrant.migrate/Difference.setting|{}setting[0]
+        final fun <get-setting>(): kotlin/String // dev.kdrant.migrate/Difference.setting.<get-setting>|<get-setting>(){}[0]
+
+    final fun toString(): kotlin/String // dev.kdrant.migrate/Difference.toString|toString(){}[0]
+}
+
 final class dev.kdrant.migrate/MigrationCheckpoint { // dev.kdrant.migrate/MigrationCheckpoint|null[0]
     constructor <init>(dev.kdrant.model/PointId, kotlin/Long) // dev.kdrant.migrate/MigrationCheckpoint.<init>|<init>(dev.kdrant.model.PointId;kotlin.Long){}[0]
 
@@ -73,4 +118,6 @@ final class dev.kdrant.migrate/MigrationVerificationFailed : kotlin/Exception { 
 }
 
 final fun dev.kdrant.migrate/copyUnchanged(dev.kdrant.model/Record): dev.kdrant.model/PointStruct? // dev.kdrant.migrate/copyUnchanged|copyUnchanged(dev.kdrant.model.Record){}[0]
+final suspend fun (dev.kdrant/QdrantClient).dev.kdrant.migrate/applyPlan(dev.kdrant.migrate/CollectionPlan): dev.kdrant.migrate/CollectionPlan // dev.kdrant.migrate/applyPlan|applyPlan@dev.kdrant.QdrantClient(dev.kdrant.migrate.CollectionPlan){}[0]
 final suspend fun (dev.kdrant/QdrantClient).dev.kdrant.migrate/migrateCollection(kotlin/String, kotlin/String, kotlin/String? = ..., kotlin/Function1<dev.kdrant.dsl/CreateCollectionBuilder, kotlin/Unit>? = ..., kotlin/Int = ..., dev.kdrant.migrate/MigrationCheckpointStore = ..., kotlin/String = ..., dev.kdrant.migrate/MigrationVerification = ..., kotlin.coroutines/SuspendFunction1<dev.kdrant.model/Record, dev.kdrant.model/PointStruct?> = ...): dev.kdrant.migrate/MigrationReport // dev.kdrant.migrate/migrateCollection|migrateCollection@dev.kdrant.QdrantClient(kotlin.String;kotlin.String;kotlin.String?;kotlin.Function1<dev.kdrant.dsl.CreateCollectionBuilder,kotlin.Unit>?;kotlin.Int;dev.kdrant.migrate.MigrationCheckpointStore;kotlin.String;dev.kdrant.migrate.MigrationVerification;kotlin.coroutines.SuspendFunction1<dev.kdrant.model.Record,dev.kdrant.model.PointStruct?>){}[0]
+final suspend fun (dev.kdrant/QdrantClient).dev.kdrant.migrate/planCollection(kotlin/String, dev.kdrant.migrate/CollectionDeclaration): dev.kdrant.migrate/CollectionPlan // dev.kdrant.migrate/planCollection|planCollection@dev.kdrant.QdrantClient(kotlin.String;dev.kdrant.migrate.CollectionDeclaration){}[0]

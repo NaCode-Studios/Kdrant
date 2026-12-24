@@ -28,6 +28,7 @@ dependencies {
 
     // The gRPC engine, so "one decorator, both engines" can be asserted rather than argued.
     testImplementation(project(":kdrant-transport-grpc"))
+    testImplementation(project(":kdrant-testkit"))
     testImplementation(platform(libs.testcontainers.bom))
     testImplementation(libs.testcontainers.qdrant)
 }

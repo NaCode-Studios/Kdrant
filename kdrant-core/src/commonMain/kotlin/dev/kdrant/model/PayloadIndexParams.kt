@@ -4,24 +4,38 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /** How a text index splits a value into the tokens a `matchText` filter is matched against. */
-@Serializable
+@Serializable(with = TokenizerSerializer::class)
 public enum class Tokenizer {
     /** Every prefix of every word, so a partial word matches. Largest index. */
-    @SerialName("prefix")
     PREFIX,
 
     /** Split on whitespace only, keeping punctuation attached to the token. */
-    @SerialName("whitespace")
     WHITESPACE,
 
     /** Split on whitespace and punctuation. The usual choice for prose. */
-    @SerialName("word")
     WORD,
 
     /** Word-splitting that also handles scripts without spaces, such as Chinese and Japanese. */
-    @SerialName("multilingual")
     MULTILINGUAL,
+
+    /** Split identifiers into their parts as well, for source code. Qdrant 1.20 and later. */
+    CODE,
+
+    /** A tokenizer this client version does not recognise. Only ever read, never sent. */
+    UNKNOWN,
 }
+
+internal object TokenizerSerializer : OpenEnumSerializer<Tokenizer>(
+    name = "Tokenizer",
+    unknown = Tokenizer.UNKNOWN,
+    wire = mapOf(
+        Tokenizer.PREFIX to "prefix",
+        Tokenizer.WHITESPACE to "whitespace",
+        Tokenizer.WORD to "word",
+        Tokenizer.MULTILINGUAL to "multilingual",
+        Tokenizer.CODE to "code",
+    ),
+)
 
 /**
  * The parameters Qdrant accepts beside the index type, one shape per type.
@@ -41,9 +55,8 @@ public enum class Tokenizer {
  * }
  * ```
  *
- * Qdrant takes two further text options this does not model, stopword sets and stemming, because both
- * are sub-objects with their own vocabulary rather than a flag. They are the reason this type is a
- * sealed hierarchy that can grow a field without breaking a caller.
+ * `getCollection` returns the same type, in [PayloadIndexInfo.params], so what an index was built with
+ * can be compared with what the code asks for.
  */
 @Serializable
 public sealed interface PayloadIndexParams {
@@ -65,6 +78,16 @@ public sealed interface PayloadIndexParams {
     public val enableHnsw: Boolean?
 
     /**
+     * Index every object of this array as an entry of its own: `offers` for the field `offers[].price`.
+     *
+     * Without it an array is flattened, and two conditions on two fields of an element can be met by two
+     * different elements. With it, a condition matches a point only when one element satisfies it. That
+     * holds for every filter on the field, not only for a `nested` one. Qdrant 1.20 and later, which reads
+     * it back as `offers[]`.
+     */
+    public val nested: String?
+
+    /**
      * A keyword index: exact matches on a string or a list of strings.
      *
      * @property isTenant tells Qdrant this field identifies a tenant, which makes it colocate one
@@ -80,6 +103,7 @@ public sealed interface PayloadIndexParams {
         @SerialName("prefix") public val prefix: Boolean? = null,
         @SerialName("memory") override val memory: Memory? = null,
         @SerialName("enable_hnsw") override val enableHnsw: Boolean? = null,
+        @SerialName("nested") override val nested: String? = null,
     ) : PayloadIndexParams
 
     /**
@@ -100,6 +124,7 @@ public sealed interface PayloadIndexParams {
         @SerialName("on_disk") override val onDisk: Boolean? = null,
         @SerialName("memory") override val memory: Memory? = null,
         @SerialName("enable_hnsw") override val enableHnsw: Boolean? = null,
+        @SerialName("nested") override val nested: String? = null,
     ) : PayloadIndexParams
 
     /** A float index. See [Integer.isPrincipal] for what `isPrincipal` decides. */
@@ -110,6 +135,7 @@ public sealed interface PayloadIndexParams {
         @SerialName("on_disk") override val onDisk: Boolean? = null,
         @SerialName("memory") override val memory: Memory? = null,
         @SerialName("enable_hnsw") override val enableHnsw: Boolean? = null,
+        @SerialName("nested") override val nested: String? = null,
     ) : PayloadIndexParams
 
     /** A geo index, for `geoRadius`, `geoBoundingBox` and `geoPolygon` filters. */
@@ -119,6 +145,7 @@ public sealed interface PayloadIndexParams {
         @SerialName("on_disk") override val onDisk: Boolean? = null,
         @SerialName("memory") override val memory: Memory? = null,
         @SerialName("enable_hnsw") override val enableHnsw: Boolean? = null,
+        @SerialName("nested") override val nested: String? = null,
     ) : PayloadIndexParams
 
     /**
@@ -136,17 +163,32 @@ public sealed interface PayloadIndexParams {
     @SerialName("text")
     public data class Text(
         @SerialName("tokenizer") public val tokenizer: Tokenizer? = null,
-        @SerialName("min_token_len") public val minTokenLen: Int? = null,
-        @SerialName("max_token_len") public val maxTokenLen: Int? = null,
+        @SerialName("min_token_len")
+        @Serializable(with = SaturatingIntSerializer::class)
+        public val minTokenLen: Int? = null,
+        @SerialName("max_token_len")
+        @Serializable(with = SaturatingIntSerializer::class)
+        public val maxTokenLen: Int? = null,
         @SerialName("lowercase") public val lowercase: Boolean? = null,
         @SerialName("phrase_matching") public val phraseMatching: Boolean? = null,
         /** Fold accented characters to ASCII, so "ação" and "acao" are the same token. */
         @SerialName("ascii_folding") public val asciiFolding: Boolean? = null,
         /** How tokens are reduced to a stem. The server's default is no stemming. */
-        @SerialName("stemmer") public val stemmer: StemmingAlgorithm? = null,
+        @SerialName("stemmer")
+        @Serializable(with = LenientStemmingAlgorithmSerializer::class)
+        public val stemmer: StemmingAlgorithm? = null,
         @SerialName("on_disk") override val onDisk: Boolean? = null,
         @SerialName("memory") override val memory: Memory? = null,
         @SerialName("enable_hnsw") override val enableHnsw: Boolean? = null,
+        /** Words to leave out of the index. The server's default is to index every word. */
+        @SerialName("stopwords")
+        @Serializable(with = LenientStopwordsSerializer::class)
+        public val stopwords: Stopwords? = null,
+        /** Rank matches as well as finding them, which `queryText` needs. Qdrant 1.20 and later. */
+        @SerialName("scoring")
+        @Serializable(with = LenientTextScoringSerializer::class)
+        public val scoring: TextScoring? = null,
+        @SerialName("nested") override val nested: String? = null,
     ) : PayloadIndexParams
 
     /** A boolean index. */
@@ -156,6 +198,7 @@ public sealed interface PayloadIndexParams {
         @SerialName("on_disk") override val onDisk: Boolean? = null,
         @SerialName("memory") override val memory: Memory? = null,
         @SerialName("enable_hnsw") override val enableHnsw: Boolean? = null,
+        @SerialName("nested") override val nested: String? = null,
     ) : PayloadIndexParams
 
     /** A datetime index, for `datetimeRange` filters. See [Integer.isPrincipal]. */
@@ -166,6 +209,7 @@ public sealed interface PayloadIndexParams {
         @SerialName("on_disk") override val onDisk: Boolean? = null,
         @SerialName("memory") override val memory: Memory? = null,
         @SerialName("enable_hnsw") override val enableHnsw: Boolean? = null,
+        @SerialName("nested") override val nested: String? = null,
     ) : PayloadIndexParams
 
     /** A UUID index. See [Keyword.isTenant] for what `isTenant` decides. */
@@ -176,5 +220,6 @@ public sealed interface PayloadIndexParams {
         @SerialName("on_disk") override val onDisk: Boolean? = null,
         @SerialName("memory") override val memory: Memory? = null,
         @SerialName("enable_hnsw") override val enableHnsw: Boolean? = null,
+        @SerialName("nested") override val nested: String? = null,
     ) : PayloadIndexParams
 }

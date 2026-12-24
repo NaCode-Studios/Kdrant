@@ -4,7 +4,6 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
-import kotlinx.serialization.builtins.FloatArraySerializer
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.descriptors.buildClassSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
@@ -88,6 +87,7 @@ public sealed interface QueryInterface {
         public val algorithm: FusionAlgorithm,
         public val rrfK: Int? = null,
         public val rrfWeights: List<Float>? = null,
+        public val dbsfWeights: List<Float>? = null,
     ) : QueryInterface {
         public companion object {
             /** Reciprocal Rank Fusion; [k] and per-prefetch [weights] are optional. */
@@ -96,8 +96,30 @@ public sealed interface QueryInterface {
 
             /** Distribution-Based Score Fusion. */
             public val dbsf: Fusion = Fusion(FusionAlgorithm.DBSF)
+
+            /**
+             * Distribution-Based Score Fusion with one weight per prefetch, in the order they were added.
+             * Qdrant 1.20.3 and later.
+             */
+            public fun dbsf(weights: List<Float>): Fusion = Fusion(FusionAlgorithm.DBSF, dbsfWeights = weights)
         }
     }
+
+    /**
+     * Rank by keyword, with BM25 over a full-text index. The field is named by the request's `using`, and
+     * its index has to be created with [TextScoring.BM25]. Qdrant 1.20 and later.
+     *
+     * A point scores when it holds any of the words. Words that must be there, or must not, belong in the
+     * request's filter.
+     *
+     * @property k term frequency saturation; the server's default is 1.2.
+     * @property b document length normalization, from 0 (none) to 1 (full); the server's default is 0.75.
+     */
+    public data class Text(
+        public val query: String,
+        public val k: Float? = null,
+        public val b: Float? = null,
+    ) : QueryInterface
 
     /** Order points by a payload [key] (ascending by default). */
     public data class OrderBy(
@@ -186,19 +208,21 @@ public sealed interface FeedbackStrategy {
 
 /** Write-only serializer emitting each [QueryInterface] variant in Qdrant's `VectorInput | Query` shape. */
 internal object QueryInterfaceSerializer : KSerializer<QueryInterface> {
-    private val floatArray = FloatArraySerializer()
-
     override val descriptor: SerialDescriptor =
         buildClassSerialDescriptor("dev.kdrant.model.QueryInterface")
 
     override fun serialize(encoder: Encoder, value: QueryInterface) {
         val json = encoder as? JsonEncoder
             ?: throw SerializationException("QueryInterface can only be serialized to JSON")
-        if (value is QueryInterface.VectorArray) {
-            // Zero-boxing fast path: write the FloatArray straight to a JSON number array.
-            encoder.encodeSerializableValue(floatArray, value.values)
-        } else {
-            json.encodeJsonElement(toElement(json.json, value))
+        when (value) {
+            is QueryInterface.Vector -> json.encodeSerializableValue(VectorNumbers.list, value.values)
+            is QueryInterface.VectorArray -> json.encodeSerializableValue(VectorNumbers.array, value.values)
+            is QueryInterface.Sparse -> json.encodeSerializableValue(
+                VectorNumbers.Sparse.serializer(),
+                VectorNumbers.Sparse(value.indices, value.values),
+            )
+            is QueryInterface.MultiVector -> json.encodeSerializableValue(VectorNumbers.lists, value.vectors)
+            else -> json.encodeJsonElement(toElement(json.json, value))
         }
     }
 
@@ -227,6 +251,8 @@ internal object QueryInterfaceSerializer : KSerializer<QueryInterface> {
 
         is QueryInterface.OrderBy -> orderByElement(value)
 
+        is QueryInterface.Text -> textElement(value)
+
         QueryInterface.Sample -> buildJsonObject { put("sample", "random") }
 
         is QueryInterface.Nearest -> nearestElement(json, value)
@@ -246,8 +272,29 @@ internal object QueryInterfaceSerializer : KSerializer<QueryInterface> {
                 value.rrfK?.let { put("k", it) }
                 value.rrfWeights?.let { put("weights", JsonArray(it.map { w -> JsonPrimitive(w) })) }
             }
+        } else if (value.algorithm == FusionAlgorithm.DBSF && value.dbsfWeights != null) {
+            putJsonObject("dbsf") {
+                put("weights", JsonArray(value.dbsfWeights.map { w -> JsonPrimitive(w) }))
+            }
         } else {
             put("fusion", if (value.algorithm == FusionAlgorithm.RRF) "rrf" else "dbsf")
+        }
+    }
+
+    /** The bare text when nothing about the scoring was chosen, and the long form when something was. */
+    private fun textElement(value: QueryInterface.Text): JsonElement = buildJsonObject {
+        if (value.k == null && value.b == null) {
+            put("text", value.query)
+        } else {
+            putJsonObject("text") {
+                put("query", value.query)
+                putJsonObject("scoring") {
+                    putJsonObject("bm25") {
+                        value.k?.let { put("k", it) }
+                        value.b?.let { put("b", it) }
+                    }
+                }
+            }
         }
     }
 

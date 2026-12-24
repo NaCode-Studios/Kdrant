@@ -27,12 +27,14 @@ import kotlin.time.Duration
  *   points, whichever comes first.
  * @param logLevel when non-null, installs request/response logging at this level with the `api-key`
  *   header redacted so the key never reaches the logs. `null` (default) disables logging.
- * @param maxConnectionsPerRoute how many connections the pool keeps open to the Qdrant host; `null`
- *   (default) keeps the engine's. These are engine settings, not connection settings, which is why
- *   they live here rather than on [dev.kdrant.KdrantConfig] — that stays transport-neutral. Applied
- *   by the JVM engine; the native engines do not expose a pool and ignore them.
- * @param keepAliveTime how long an idle pooled connection is kept; `null` (default) keeps the engine's.
- *   Applied by the JVM engine, ignored by the native ones.
+ * @param maxConnectionsPerRoute how many connections may be open to the Qdrant host at once, and so how
+ *   many requests run at the same time: the ones beyond it wait. `null` (default) is 100. It is an engine
+ *   setting, not a connection setting, which is why it lives here rather than on
+ *   [dev.kdrant.KdrantConfig]: that stays transport-neutral. Applied on the JVM and on Android; the native
+ *   engines do not expose a pool and ignore it.
+ * @param keepAliveTime how long a connection nobody is using is kept for the next request. `null` (default)
+ *   is three seconds, because Qdrant itself closes one after five. A longer time is worth setting when a
+ *   proxy in front of Qdrant keeps connections longer. Applied and ignored like [maxConnectionsPerRoute].
  * @param requestId called once per request for the value of an `X-Request-Id` header, so a call can be
  *   followed into Qdrant's logs. `null` (default) sends no header. Return your own trace id to tie the
  *   two together, or `{ UUID.randomUUID().toString() }` for a standalone one.

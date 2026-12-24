@@ -3,14 +3,18 @@ package dev.kdrant.micrometer
 import dev.kdrant.model.AliasDescription
 import dev.kdrant.model.AliasOperation
 import dev.kdrant.model.ClusterOperation
+import dev.kdrant.model.ClusterStatus
 import dev.kdrant.model.CollectionClusterInfo
 import dev.kdrant.model.CollectionDescription
 import dev.kdrant.model.CollectionInfo
+import dev.kdrant.model.CollectionOptimizations
 import dev.kdrant.model.CreateCollectionRequest
 import dev.kdrant.model.CreateShardKeyRequest
 import dev.kdrant.model.DeleteSelector
 import dev.kdrant.model.FacetHit
 import dev.kdrant.model.Filter
+import dev.kdrant.model.NamedVectorConfig
+import dev.kdrant.model.OptimizationDetail
 import dev.kdrant.model.Payload
 import dev.kdrant.model.PayloadIndexParams
 import dev.kdrant.model.PayloadSchemaType
@@ -22,6 +26,7 @@ import dev.kdrant.model.PointsUpdateOperation
 import dev.kdrant.model.QuotaConfig
 import dev.kdrant.model.QuotaStatus
 import dev.kdrant.model.Record
+import dev.kdrant.model.RequestOptions
 import dev.kdrant.model.ScoredPoint
 import dev.kdrant.model.ScrollPage
 import dev.kdrant.model.ScrollRequest
@@ -29,12 +34,17 @@ import dev.kdrant.model.SearchGroupsRequest
 import dev.kdrant.model.SearchMatrixOffsets
 import dev.kdrant.model.SearchMatrixPairs
 import dev.kdrant.model.SearchMatrixRequest
+import dev.kdrant.model.SearchOutcome
 import dev.kdrant.model.SearchRequest
+import dev.kdrant.model.ServerVersion
 import dev.kdrant.model.ShardKey
+import dev.kdrant.model.SharedIndexing
 import dev.kdrant.model.SnapshotDescription
 import dev.kdrant.model.SnapshotPriority
 import dev.kdrant.model.UpdateCollectionRequest
+import dev.kdrant.model.UpsertCondition
 import dev.kdrant.model.WithPayload
+import dev.kdrant.model.WithVector
 import dev.kdrant.transport.QdrantTransport
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.Tag
@@ -69,6 +79,9 @@ internal class MeteredQdrantTransport(
     private val commonTags: List<Tag> = tags.toList()
     private val timerName: String = "$prefix.requests"
 
+    override fun withOptions(options: RequestOptions): QdrantTransport =
+        MeteredQdrantTransport(delegate.withOptions(options), registry, prefix, commonTags)
+
     // --- Collections -------------------------------------------------------------------------
 
     override suspend fun createCollection(name: String, request: CreateCollectionRequest): Unit =
@@ -97,6 +110,13 @@ internal class MeteredQdrantTransport(
     override suspend fun upsert(name: String, points: Flow<PointStruct>, wait: Boolean): Unit =
         meter("upsert") { delegate.upsert(name, points, wait) }
 
+    override suspend fun upsert(
+        name: String,
+        points: Flow<PointStruct>,
+        wait: Boolean,
+        condition: UpsertCondition,
+    ): Unit = meter("upsert") { delegate.upsert(name, points, wait, condition) }
+
     override suspend fun delete(name: String, selector: DeleteSelector, wait: Boolean): Unit =
         meter("delete") { delegate.delete(name, selector, wait) }
 
@@ -111,6 +131,15 @@ internal class MeteredQdrantTransport(
         routeAffinity: String?,
     ): List<Record> = meter("retrieve") { delegate.retrieve(name, ids, withPayload, withVector, routeAffinity) }
 
+    override suspend fun retrieve(
+        name: String,
+        ids: List<PointId>,
+        withPayload: WithPayload?,
+        withVectors: WithVector,
+        routeAffinity: String?,
+    ): List<Record> =
+        meter("retrieve") { delegate.retrieve(name, ids, withPayload, withVectors, routeAffinity) }
+
     override suspend fun scroll(name: String, request: ScrollRequest): ScrollPage =
         meter("scroll") { delegate.scroll(name, request) }
 
@@ -124,6 +153,9 @@ internal class MeteredQdrantTransport(
 
     override suspend fun queryBatch(name: String, requests: List<SearchRequest>): List<List<ScoredPoint>> =
         meter("query_batch") { delegate.queryBatch(name, requests) }
+
+    override suspend fun queryBatchOutcomes(name: String, requests: List<SearchRequest>): List<SearchOutcome> =
+        meter("query_batch") { delegate.queryBatchOutcomes(name, requests) }
 
     override suspend fun queryGroups(name: String, request: SearchGroupsRequest): List<PointGroup> =
         meter("query_groups") { delegate.queryGroups(name, request) }
@@ -175,12 +207,29 @@ internal class MeteredQdrantTransport(
     override suspend fun updateVectors(name: String, points: List<PointVectors>, wait: Boolean): Unit =
         meter("update_vectors") { delegate.updateVectors(name, points, wait) }
 
+    override suspend fun updateVectors(
+        name: String,
+        points: List<PointVectors>,
+        wait: Boolean,
+        onlyIf: Filter,
+    ): Unit = meter("update_vectors") { delegate.updateVectors(name, points, wait, onlyIf) }
+
     override suspend fun deleteVectors(
         name: String,
         vectors: List<String>,
         selector: DeleteSelector,
         wait: Boolean,
     ): Unit = meter("delete_vectors") { delegate.deleteVectors(name, vectors, selector, wait) }
+
+    override suspend fun createNamedVector(
+        name: String,
+        vector: String,
+        config: NamedVectorConfig,
+        wait: Boolean,
+    ): Unit = meter("create_named_vector") { delegate.createNamedVector(name, vector, config, wait) }
+
+    override suspend fun deleteNamedVector(name: String, vector: String, wait: Boolean): Unit =
+        meter("delete_named_vector") { delegate.deleteNamedVector(name, vector, wait) }
 
     // --- Aliases -----------------------------------------------------------------------------
 
@@ -203,12 +252,27 @@ internal class MeteredQdrantTransport(
 
     override suspend fun quotas(): QuotaStatus = meter("quotas") { delegate.quotas() }
 
-    override suspend fun updateQuotas(config: QuotaConfig): QuotaStatus =
-        meter("updateQuotas") { delegate.updateQuotas(config) }
+    override suspend fun updateQuotas(config: QuotaConfig, wait: Boolean): QuotaStatus =
+        meter("updateQuotas") { delegate.updateQuotas(config, wait) }
 
-    override suspend fun telemetry(): JsonObject = meter("telemetry") { delegate.telemetry() }
+    override suspend fun telemetry(
+        detailsLevel: Int?,
+        perCollection: Boolean?,
+        anonymize: Boolean?,
+    ): JsonObject = meter("telemetry") { delegate.telemetry(detailsLevel, perCollection, anonymize) }
 
-    override suspend fun metrics(): String = meter("metrics") { delegate.metrics() }
+    override suspend fun metrics(perCollection: Boolean?, anonymize: Boolean?): String =
+        meter("metrics") { delegate.metrics(perCollection, anonymize) }
+
+    override suspend fun serverVersion(): ServerVersion =
+        meter("server_version") { delegate.serverVersion() }
+
+    override suspend fun optimizations(
+        name: String,
+        include: Set<OptimizationDetail>,
+        completedLimit: Int?,
+    ): CollectionOptimizations =
+        meter("optimizations") { delegate.optimizations(name, include, completedLimit) }
 
     override suspend fun listIssues(): JsonElement = meter("list_issues") { delegate.listIssues() }
 
@@ -244,6 +308,27 @@ internal class MeteredQdrantTransport(
     override suspend fun deleteShardKey(name: String, shardKey: ShardKey, timeout: Int?): Unit =
         meter("delete_shard_key") { delegate.deleteShardKey(name, shardKey, timeout) }
 
+    override suspend fun listShardKeys(name: String): List<ShardKey> =
+        meter("list_shard_keys") { delegate.listShardKeys(name) }
+
+    override suspend fun clusterStatus(): ClusterStatus =
+        meter("cluster_status") { delegate.clusterStatus() }
+
+    override suspend fun clusterTelemetry(detailsLevel: Int?, timeout: Int?): JsonObject =
+        meter("cluster_telemetry") { delegate.clusterTelemetry(detailsLevel, timeout) }
+
+    override suspend fun removePeer(peerId: Long, force: Boolean, timeout: Int?): Unit =
+        meter("remove_peer") { delegate.removePeer(peerId, force, timeout) }
+
+    override suspend fun recoverRaftState(): Unit =
+        meter("recover_raft_state") { delegate.recoverRaftState() }
+
+    override suspend fun sharedIndexing(): SharedIndexing =
+        meter("shared_indexing") { delegate.sharedIndexing() }
+
+    override suspend fun setSharedIndexing(enabled: Boolean, wait: Boolean): Unit =
+        meter("set_shared_indexing") { delegate.setSharedIndexing(enabled, wait) }
+
     // --- Snapshots ---------------------------------------------------------------------------
 
     override suspend fun createSnapshot(name: String, wait: Boolean): SnapshotDescription =
@@ -261,7 +346,10 @@ internal class MeteredQdrantTransport(
         priority: SnapshotPriority?,
         checksum: String?,
         wait: Boolean,
-    ): Unit = meter("recover_snapshot") { delegate.recoverSnapshot(name, location, priority, checksum, wait) }
+        apiKey: String?,
+    ): Unit = meter("recover_snapshot") {
+        delegate.recoverSnapshot(name, location, priority, checksum, wait, apiKey)
+    }
 
     override fun downloadSnapshot(name: String, snapshotName: String): Flow<ByteArray> =
         delegate.downloadSnapshot(name, snapshotName).metering("download_snapshot")
@@ -294,12 +382,16 @@ internal class MeteredQdrantTransport(
         priority: SnapshotPriority?,
         checksum: String?,
         wait: Boolean,
+        apiKey: String?,
     ): Unit = meter("recover_shard_snapshot") {
-        delegate.recoverShardSnapshot(name, shardId, location, priority, checksum, wait)
+        delegate.recoverShardSnapshot(name, shardId, location, priority, checksum, wait, apiKey)
     }
 
     override fun downloadShardSnapshot(name: String, shardId: Int, snapshotName: String): Flow<ByteArray> =
         delegate.downloadShardSnapshot(name, shardId, snapshotName).metering("download_shard_snapshot")
+
+    override fun downloadShardSnapshot(name: String, shardId: Int): Flow<ByteArray> =
+        delegate.downloadShardSnapshot(name, shardId).metering("download_shard_snapshot")
 
     override suspend fun uploadShardSnapshot(
         name: String,

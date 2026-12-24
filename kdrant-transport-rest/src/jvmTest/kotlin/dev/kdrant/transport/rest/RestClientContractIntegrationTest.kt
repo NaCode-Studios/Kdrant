@@ -2,7 +2,7 @@ package dev.kdrant.transport.rest
 
 import dev.kdrant.QdrantClient
 import dev.kdrant.testkit.QdrantClientContract
-import org.testcontainers.qdrant.QdrantContainer
+import dev.kdrant.testkit.QdrantServer
 
 /**
  * The shared client contract, run over the REST engine. Everything asserted here is asserted about
@@ -14,6 +14,6 @@ import org.testcontainers.qdrant.QdrantContainer
  */
 class RestClientContractIntegrationTest : QdrantClientContract() {
 
-    override fun connect(container: QdrantContainer): QdrantClient =
-        Kdrant(host = container.host, port = container.getMappedPort(6333))
+    override fun connect(server: QdrantServer): QdrantClient =
+        Kdrant(host = server.host, port = server.restPort)
 }

@@ -29,4 +29,14 @@ public data class VectorParams(
     /** Memory placement of original vector storage. Overrides [onDisk] when both are set. */
     @SerialName("memory")
     public val memory: Memory? = null,
+
+    /**
+     * Quantization of this vector, overriding the collection's.
+     *
+     * Read back as `null` both when the vector has none of its own and when it is of a kind this client
+     * version does not know.
+     */
+    @SerialName("quantization_config")
+    @Serializable(with = LenientQuantizationConfigSerializer::class)
+    public val quantizationConfig: QuantizationConfig? = null,
 )

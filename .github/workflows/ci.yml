@@ -44,6 +44,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Fetch the plugins
+        run: .github/scripts/fetch-plugins.sh
+
       # The protobuf definitions and the OpenAPI document the contract test validates against are
       # copies of upstream's, and a copy nobody diffs is a copy that drifts. This reaches the network,
       # which is why it is a job of its own rather than part of `check`.
@@ -74,6 +77,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Fetch the plugins
+        run: .github/scripts/fetch-plugins.sh
+
       - name: Build, test, lint (ktlint + detekt) and verify public API
         run: ./gradlew build --no-daemon --stacktrace
 
@@ -84,6 +90,16 @@ jobs:
       - name: Compile the benchmark harness
         if: matrix.java == '17'
         run: ./gradlew :benchmarks:compileJmhKotlin --no-daemon --stacktrace
+
+      # A release step nobody runs before the tag is the one that fails on the tag.
+      - name: Write the SBOMs
+        if: matrix.java == '17'
+        run: ./gradlew sbom --no-daemon --stacktrace
+
+      # The same goes for the API reference, which is only published from a tag.
+      - name: Generate the API reference
+        if: matrix.java == '17'
+        run: ./gradlew dokkaGenerate --no-daemon --stacktrace
 
       - name: Coverage (Kover)
         if: matrix.java == '17'
@@ -125,6 +141,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Fetch the plugins
+        run: .github/scripts/fetch-plugins.sh
+
       # The transport is here as well as the core from 2.1.0. Before that an iOS consumer got the
       # models and no engine, so compiling the core alone was the whole claim.
       - name: Compile and test the Apple targets
@@ -138,6 +157,13 @@ jobs:
           :kdrant-transport-rest:compileKotlinIosX64
           :kdrant-transport-rest:compileKotlinIosSimulatorArm64
           :kdrant-migrate:compileKotlinIosArm64
+          :kdrant-inmemory:compileKotlinIosArm64
+          :kdrant-inmemory:macosArm64Test
+          :example-typed-payload:compileKotlinIosArm64
+          :example-typed-payload:compileKotlinIosX64
+          :example-typed-payload:compileKotlinIosSimulatorArm64
+          :example-typed-payload:compileKotlinMacosX64
+          :example-typed-payload:macosArm64Test
           --no-daemon --stacktrace
 
       # The klib dump is one merged file per module covering every native target, and only a Mac can
@@ -153,7 +179,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       qdrant:
-        image: qdrant/qdrant:v1.19.1
+        image: qdrant/qdrant:v1.21.0
         ports:
           - 6333:6333
     steps:
@@ -172,6 +198,9 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+
+      - name: Fetch the plugins
+        run: .github/scripts/fetch-plugins.sh
 
       - name: Run the client contract from a linuxX64 binary
         env:
@@ -216,7 +245,7 @@ jobs:
           done
           echo "::error::Qdrant did not become ready"; exit 1
         env:
-          QDRANT_VERSION: "1.19.1"
+          QDRANT_VERSION: "1.21.0"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -227,12 +256,77 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Fetch the plugins
+        run: .github/scripts/fetch-plugins.sh
+
       - name: Run the client contract from a macosArm64 binary
         env:
           KDRANT_QDRANT_HOST: 127.0.0.1
           KDRANT_QDRANT_PORT: "6333"
           KDRANT_QDRANT_REQUIRED: "1"
         run: ./gradlew :kdrant-transport-rest:macosArm64Test --no-daemon --stacktrace
+
+  # The JVM artifact is the Android one, and this is where that is shown: an application built the way a
+  # release is, with R8 taking out what it believes is unused, on the oldest Android the README names and on
+  # a current one. The build is its own, so nothing else here needs an Android SDK.
+  android:
+    name: Android (API ${{ matrix.api }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [24, 35]
+    services:
+      qdrant:
+        image: qdrant/qdrant:v1.21.0
+        ports:
+          - 6333:6333
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: "17"
+          distribution: temurin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Fetch the plugins
+        run: |
+          .github/scripts/fetch-plugins.sh
+          .github/scripts/fetch-plugins.sh -p example-android
+
+      - name: Publish the two modules into build/repository
+        run: >
+          ./gradlew
+          :kdrant-core:publishKotlinMultiplatformPublicationToBuildRepository
+          :kdrant-core:publishJvmPublicationToBuildRepository
+          :kdrant-transport-rest:publishKotlinMultiplatformPublicationToBuildRepository
+          :kdrant-transport-rest:publishJvmPublicationToBuildRepository
+          --no-daemon --stacktrace
+
+      - name: Build the application in release
+        run: ./gradlew -p example-android assembleRelease --no-daemon --stacktrace
+
+      # Without KVM the emulator is emulated, and a boot takes longer than the job is worth.
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run it against a real Qdrant, over HTTP and over TLS
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: default
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: bash .github/scripts/prove-android.sh
 
   # M40's exit criterion. The README's comparison table claimed Kdrant was GraalVM native-image friendly
   # and needed no reflection configuration, and nobody had ever built an image. This job is the claim:
@@ -243,7 +337,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       qdrant:
-        image: qdrant/qdrant:v1.19.1
+        image: qdrant/qdrant:v1.21.0
         ports:
           - 6333:6333
     steps:
@@ -266,6 +360,9 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+
+      - name: Fetch the plugins
+        run: .github/scripts/fetch-plugins.sh
 
       - name: Build the native image
         run: >
@@ -295,7 +392,8 @@ jobs:
           QDRANT_PORT: "6333"
         run: |
           BINARY=example-native-image/build/native/nativeCompile/kdrant-native-smoke
-          SIZE_MB=$(du -m "$BINARY" | cut -f1)
+          SIZE_MB=$(( ($(stat -c %s "$BINARY") + 500000) / 1000000 ))
+          echo "KDRANT_BINARY_MB=$SIZE_MB"
           OUTPUT=$("$BINARY")
           echo "$OUTPUT"
           FIRST_SEARCH_MS=$(printf '%s\n' "$OUTPUT" | sed -n 's/^KDRANT_TIME_TO_FIRST_SEARCH_MS=//p')
@@ -318,6 +416,13 @@ jobs:
               "the README's claim rests on. Either something regressed or the claim needs rewriting."
             exit 1
           fi
+          # The size went from 45 to 57 MB when OkHttp came in, and nothing said so.
+          CEILING_MB=65
+          if [ "$SIZE_MB" -gt "$CEILING_MB" ]; then
+            echo "::error::the binary is ${SIZE_MB} MB, over the ${CEILING_MB} MB ceiling. The README " \
+              "publishes its size: find what grew, or write the new number in both places."
+            exit 1
+          fi
           {
             echo "### GraalVM native image"
             echo
@@ -337,7 +442,7 @@ jobs:
     # Windows job here would triple the wall clock to re-prove what the release re-proves anyway.
     services:
       qdrant:
-        image: qdrant/qdrant:v1.19.1
+        image: qdrant/qdrant:v1.21.0
         ports:
           - 6333:6333
     steps:
@@ -354,6 +459,9 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+
+      - name: Fetch the plugins
+        run: .github/scripts/fetch-plugins.sh
 
       - name: Build the binaries
         run: >
@@ -387,7 +495,7 @@ jobs:
       fail-fast: false
       matrix:
         qdrant:
-          - "qdrant/qdrant:v1.19.1"
+          - "qdrant/qdrant:v1.21.0"
           - "qdrant/qdrant:latest"
     steps:
       - uses: actions/checkout@v7
@@ -401,15 +509,20 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Fetch the plugins
+        run: .github/scripts/fetch-plugins.sh
+
       # Both engines run the same client contract from kdrant-testkit, against the same image. The otel,
       # micrometer and migrate modules join them: none can be proven against a mock — two compare what
-      # two real engines emit, the third kills a copy halfway and restarts it.
+      # two real engines emit, the third kills a copy halfway and restarts it. The in-memory transport
+      # is here to be compared: random filters and searches, asked of it and of the server.
       - name: Integration tests against ${{ matrix.qdrant }}
         env:
           QDRANT_IMAGE: ${{ matrix.qdrant }}
         run: >
           ./gradlew :kdrant-transport-rest:jvmTest :kdrant-transport-grpc:test
-          :kdrant-otel:test :kdrant-micrometer:test :kdrant-migrate:jvmTest
+          :kdrant-otel:test :kdrant-micrometer:test :kdrant-migrate:jvmTest :kdrant-inmemory:jvmTest
+          :example-java:test
           --tests "*IntegrationTest*" --no-daemon --stacktrace
 
   # M50. The blocking compatibility check is the job above, against the pinned image and `latest`. This
@@ -432,6 +545,9 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+
+      - name: Fetch the plugins
+        run: .github/scripts/fetch-plugins.sh
 
       # `--rerun` because this job's product is a measurement, not a verdict, and Gradle cannot tell the
       # difference. The task was restored FROM-CACHE on every run after the one that first produced the

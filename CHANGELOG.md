@@ -6,8 +6,122 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+Qdrant 1.20 and 1.21, everything that was missing before them, and a check that fails the build when the
+next version adds something this client does not name. Beside that, the tools for questions a caller could
+only answer by finding out in production: whether a filter has an index behind it, how much an index
+misses, and whether a collection is still what somebody declared.
+
+Every `2.3.0` call site keeps compiling, with one spelling excepted, and it is a recompile rather than a
+jar swap. [STABILITY.md](STABILITY.md#upgrading-from-23) has both, and the behaviour that changed.
+
+### Added
+
+- **Search by words, with no vector and no model** (M89). A text index created with
+  `scoring = TextScoring.BM25` ranks points through `queryText(text, field)`. For fusing keywords with a
+  dense search, `queryBm25` and `bm25(...)` have Qdrant build the sparse vector itself, which needs no
+  inference provider either. Qdrant 1.20 and later for the first.
+- **The rest of Qdrant 1.20 and 1.21** (M89, M90). The table in the
+  [README](README.md#qdrant-versions) says which server has which.
+  - Indexes and storage: payload indexes over the elements of an array (`nested`), the `code` tokenizer,
+    `turbo8`, `turbo16` and `bits8` storage, the memory tier of the id tracker, and `indexingAlgorithm`,
+    `indexingEffort` and `rescoringStrategy`, set at creation or later.
+  - Searches: `matchSubstring`, a weight per source in `dbsf(weights)`, `maxSparseDims`, and
+    `withPrefetchScores`, which says what each prefetch gave a fused hit. In `searchBatchOutcomes` one
+    search that fails leaves the others their results.
+  - The server: `requireTenantFilter` in strict mode, and `sharedIndexing()` with its setter.
+- **Conditions and guarantees on a request** (M91). An upsert or a vector update can carry a filter that
+  decides which points it may change, and an upsert can insert only or update only. `withOptions` returns
+  a view of the client whose calls carry a timeout, a read consistency, a write ordering or a shard key.
+  The timeout is told to the server too.
+- **Collections with every setting, both ways** (M92). `createCollection` and `updateCollection` take each
+  setting Qdrant has, metadata, WAL and sharding method included, and `getCollection` reads the same ones
+  back. `createNamedVector` and `deleteNamedVector` change the vectors of a collection that exists.
+- **Administering a cluster** (M93). `clusterStatus`, `clusterTelemetry`, `removePeer`, `recoverRaftState`,
+  `listShardKeys`, `optimizations`, `serverVersion`, and the cluster operations that restart a transfer,
+  replicate points and reshard. Qdrant's open source build refuses the last one.
+- **The filters no index serves** (M83). `indexGaps` names each condition of a filter that Qdrant would
+  answer by reading every point, and the index that would answer it. `kdrant check-filter` does it from a
+  shell and exits 1 when there is one.
+- **Recall, measured** (M82). `measureRecall` runs queries through the index and again with an exact scan,
+  and reports the average, the worst query and what the measurement cost. `kdrant recall --min` is the same
+  as a gate.
+- **A collection held against its declaration** (M84). `planCollection` in `kdrant-migrate` compares a
+  collection with a file and `applyPlan` changes what Qdrant can change in place, then reads the collection
+  back, because an older Qdrant answers `ok` to a setting it ignores. A change that needs the points copied
+  is refused with the reason, and nothing undeclared is removed. `kdrant plan` and `kdrant apply` as well.
+- **`kdrant-inmemory`, a client with nothing running** (M81). It passes 68 of the 81 cases both engines are
+  held to and refuses the other 13 by name. Random filters and searches are asked of it and of a real
+  Qdrant, and have to agree. Multiplatform.
+- **`kdrant-ksp`, payload keys from the class** (M80). `@TypedPayload` generates the keys, index
+  declarations and typed filter entries of a payload class. Renaming a property stops the filters that used
+  it from compiling, and so does a condition its type cannot meet. The string keys stay.
+- **Words for an agent** (M94). `kdrant-mcp` has `search_text`, and `describe_collection` says which fields
+  it can rank. A model holds words and not embeddings, so this is the search it can do on its own.
+  `kdrant search` is the same from a shell.
+- **Java** (M78). `KdrantJava.connect` opens a client. Java could not do that before, because the compiled
+  name of `Kdrant(...)` is not a Java identifier. `example-java` runs in CI, and
+  [STABILITY.md](STABILITY.md#java-interoperability) lists what does not carry over.
+- **An SBOM for every module and binary** (M75). CycloneDX, attached to each release.
+- **Android, from API 24** (M74). The JVM artifact is the Android one, and needs no R8 rules of yours. A
+  sample application shrunk in full mode runs on an emulator on every push, over HTTP and TLS. The
+  [README](README.md#platforms) says what an application has to set.
+- **An object becomes a payload** with `payloadFrom(article)`, the other half of `payloadAs`. Fields that hold
+  their default value are written too, so that a filter finds them.
+
+### Changed
+
+- **The size of the default engine is measured** (M75). It is 10.8 MB in 26 jars. **The README said 3 to 5
+  MB, and that was never true**: `2.3.0` resolves to 9.1 MB. OkHttp adds 1.4 MB and Ktor's content negotiation
+  is gone, which had come to bring a YAML parser with it. The comparison table is written by a task now, and
+  the build fails when either column moves by more than 5%.
+- **The REST engine on the JVM is Ktor's OkHttp** and no longer its CIO, for the connections described under
+  Fixed. [STABILITY.md](STABILITY.md#upgrading-from-23) says who has something to change. A GraalVM native
+  image of the client goes from 45 MB to 57, and a cold process from 8 ms to 12 for its first search, one run
+  of each. CI fails above 65 MB now, where it used to look at the time only.
+- **A write that ends in `wait_timeout` throws `KdrantException.Timeout`.** Qdrant answers 200 to it. A
+  caller who had asked to wait was told the write had been applied, and it had not.
+- **A missing point is no longer reported as a missing collection.** Qdrant answers 404 to both, and
+  `CollectionNotFound` sends a caller to create a collection that is there. It is `InvalidRequest` now,
+  with Qdrant's own message. A missing snapshot is treated the same way.
+
+### Security
+
+- **A pinned key no longer vouches for a chain it did not sign.** `TrustAnchors.Pinned` accepted a server as
+  soon as any certificate it sent matched a pin, and certificates are public: whoever stood between the
+  client and the server could send their own with a copy of the real one behind it. A pin on the server's own
+  certificate is still enough by itself. A pin on an authority now holds only for what that authority signed.
+- **The gRPC engine honours `trustAnchors`.** It ignored them and used the platform's store, so a client
+  configured with a pin connected to any server with a publicly trusted certificate.
+- **A credential that cannot be sent is refused without being quoted.** An `apiKey` or `bearerToken` with a line
+  break in it, which is what reading one from a file leaves, failed on the first request with an exception that
+  contained the whole credential. `KdrantConfig` refuses it now, and says where the character is.
+
 ### Fixed
 
+- **The REST engine keeps its connections on the JVM.** It opened a new one for every request, which is what
+  Ktor's CIO engine does, so each request paid for a TCP and a TLS handshake and `keepAliveTime` did nothing.
+  A search over HTTPS with a server 20 ms away took 98 ms and takes 26. On the same machine it took 3.0 ms and
+  takes 0.5, and over plain HTTP 0.6 and 0.4.
+- **A vector given as a list is written as fast as an array.** Every number of it became a JSON object
+  first, so writing 500 vectors of 384 dimensions took 36 ms and takes 11. Sparse, named and multi-vectors
+  go the same way, and what is sent has not changed.
+- **`searchAs` brings back the payload it decodes.** It never asked the server for one, so every hit came
+  back with `payload = null` unless the call also set `withPayload`. The example in the README did not. An
+  explicit `withPayload` still wins.
+- **A collection created by a newer server can be read** (M85). A datatype, distance, memory tier, modifier
+  or comparator this client does not know made the whole response fail to decode. It reads as `UNKNOWN`
+  now, and sending `UNKNOWN` back is refused by name.
+- **The gRPC engine reported an unknown distance as cosine**, dropped the memory tier of scalar and binary
+  quantization, ignored `wait` on a snapshot, and left `version` out of a scored point.
+- **A large upsert over gRPC that failed halfway says how far it got.** It is split into requests like the
+  REST one, and only the failure came back. It throws `PartiallyApplied` as REST does.
+- **A delete whose filter is empty one level down is refused.** `must { filter { } }` has a condition and
+  matches every point.
+- **A collection, index or snapshot called `.` or `..` is refused.** A proxy that tidies up paths turns the
+  deletion of the index `..` into the deletion of its collection.
+- **`kdrant-bom` lists `kdrant-migrate-jvm`**, which a Maven build needs by that name.
+- **`describe_collection` in `kdrant-mcp` returns the vectors** its description promised, and `kdrant scroll`
+  prints an id as an id rather than as the Kotlin class around it.
 - **A slow Maven Central CDN no longer costs a release its GitHub Release.** The resolution check added in
   `2.3.0` ran second-to-last, so when Central had published every artifact and its CDN had not finished
   serving three of the eleven, the check failed correctly and took the four steps after it down with it:
@@ -18,6 +132,31 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Internal
 
+- **What Qdrant has and Kdrant does not is a list the build checks** (M88). Every operation and request
+  field of the vendored OpenAPI document and proto definitions is either sent by a scenario or listed as
+  left out with a reason. A listed entry that no longer exists upstream fails too.
+- **The pin is Qdrant 1.21.0, and the dependencies moved with it** (M86): Kotlin 2.4.20 to 2.4.21, Ktor
+  3.5.2 to 3.6.3, gRPC 1.84.0 to 1.86.0, protobuf 4.36.1 to 4.37.1, Spring Boot 4.1.1 to 4.2.1, Spring AI
+  2.0.1 to 2.1.1, langchain4j 1.20.0 to 1.25.0, Koog 1.2.0 to 1.5.0, Micrometer 1.17.1 to 1.18.1, Gradle
+  9.7.1 to 9.9.4 and ktlint-gradle 14 to 15 among them. The grouped update had been red for one deprecated
+  Ktor call.
+- **Kotlin stays at 2.4.** Kotlin 2.5 refuses to compile `macosX64` and `iosX64`, and a minor may not drop a
+  target it publishes. Dependabot no longer proposes it, so it cannot hold the other updates back.
+- **The integration suites run from a Qdrant binary** where there is no Docker (M87), through
+  `KDRANT_QDRANT_HOME`. The variables that choose a server are test inputs, because a run that skipped
+  everything was cached as a pass.
+- **The [API reference](https://nacode-studios.github.io/Kdrant/) has versions** (M79). It described `main`,
+  so it listed functions no release had. It carries every minor since 0.2 now, each built from its tag, with
+  a selector, and a release adds its own. It covers all eleven modules with something to call, where it had
+  five, and each declaration links to its source.
+- **A benchmark run is compared with a committed baseline** (M77). The workflow runs the harness on ten machines,
+  holds every figure against the official client on the same machine, and reports what left a band measured
+  from the run itself. [`benchmarks/README.md`](benchmarks/README.md#has-something-become-slower) says how a new
+  baseline is accepted. Its tables come from that run. One of them had said, from a single machine, that a
+  tenant index makes a search 10% faster at 20 000 points, and on ten there is no difference.
+- **One issue about new Qdrant versions** (M76). The weekly check opened one per release, and five were open
+  at once. It keeps a single one, with what the client contract makes of the new version and what its
+  release notes ask of a client.
 - **The version matrix had stopped measuring anything.** Gradle restored the test task FROM-CACHE on every
   run after the one that first produced the table, so the matrix never executed, wrote no report, uploaded
   no artifact, and the job reported success throughout. The README's table named Qdrant `v1.19.0` and 39
@@ -539,7 +678,7 @@ module is multiplatform now: a Gradle build changes only the version number, a M
 `kdrant-core` has to move. And `ScrollRequest` and `SearchRequest` gained a `shardKey` parameter, which
 changed their generated constructor and `copy`, so code that called `copy()` on either against a `1.x`
 jar has to be recompiled. Source stays compatible. The multiplatform migration itself changed no public
-API at all. See [STABILITY.md](STABILITY.md#upgrading-from-1-x).
+API at all. See [STABILITY.md](STABILITY.md#upgrading-from-1x).
 
 ### Added
 

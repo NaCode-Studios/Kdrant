@@ -22,4 +22,8 @@ public data class Record(
      */
     @SerialName("order_value")
     public val orderValue: JsonPrimitive? = null,
+
+    /** The shard key the point is stored under, on a collection with custom sharding. */
+    @SerialName("shard_key")
+    public val shardKey: ShardKey? = null,
 )

@@ -2,6 +2,7 @@ package dev.kdrant.otel
 
 import dev.kdrant.QdrantClient
 import dev.kdrant.model.Distance
+import dev.kdrant.testkit.QdrantServer
 import dev.kdrant.transport.grpc.KdrantGrpc
 import dev.kdrant.transport.rest.Kdrant
 import io.opentelemetry.sdk.OpenTelemetrySdk
@@ -13,13 +14,10 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
-import org.testcontainers.DockerClientFactory
-import org.testcontainers.qdrant.QdrantContainer
 
 /**
  * The claim this module rests on: one decorator, two engines, the same trace.
@@ -37,26 +35,22 @@ class TracingAcrossEnginesIntegrationTest {
         .setTracerProvider(SdkTracerProvider.builder().addSpanProcessor(SimpleSpanProcessor.create(spans)).build())
         .build()
 
-    private lateinit var container: QdrantContainer
+    private lateinit var server: QdrantServer
     private lateinit var rest: QdrantClient
     private lateinit var grpc: QdrantClient
 
     @BeforeAll
     fun startQdrant() {
-        assumeTrue(
-            DockerClientFactory.instance().isDockerAvailable,
-            "Docker not available; skipping the cross-engine tracing test",
-        )
-        container = QdrantContainer(IMAGE).also { it.start() }
+        server = QdrantServer.startOrSkip()
         rest = Kdrant(
-            host = container.host,
-            port = container.getMappedPort(6333),
-            decorateTransport = kdrantTracing(openTelemetry, container.host, container.getMappedPort(6333)),
+            host = server.host,
+            port = server.restPort,
+            decorateTransport = kdrantTracing(openTelemetry, server.host, server.restPort),
         )
         grpc = KdrantGrpc(
-            host = container.host,
-            port = container.grpcPort,
-            decorateTransport = kdrantTracing(openTelemetry, container.host, container.getMappedPort(6333)),
+            host = server.host,
+            port = server.grpcPort,
+            decorateTransport = kdrantTracing(openTelemetry, server.host, server.restPort),
         )
         runBlocking {
             rest.createCollection(COLLECTION) { vector { size = 4; distance = Distance.DOT } }
@@ -79,7 +73,7 @@ class TracingAcrossEnginesIntegrationTest {
         if (::grpc.isInitialized) grpc.close()
         if (::rest.isInitialized) rest.close()
         openTelemetry.close()
-        if (::container.isInitialized && container.isRunning) container.close()
+        if (::server.isInitialized) server.close()
     }
 
     @Test
@@ -117,7 +111,6 @@ class TracingAcrossEnginesIntegrationTest {
     }
 
     private companion object {
-        val IMAGE: String = System.getenv("QDRANT_IMAGE") ?: "qdrant/qdrant:v1.19.1"
         const val COLLECTION = "traced"
     }
 }

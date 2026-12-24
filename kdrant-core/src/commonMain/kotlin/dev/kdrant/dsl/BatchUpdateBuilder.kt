@@ -25,7 +25,8 @@ public class BatchUpdateBuilder {
 
     /** Insert or replace points, using the same DSL as `upsert`. */
     public fun upsert(configure: UpsertBuilder.() -> Unit) {
-        operations += PointsUpdateOperation.Upsert(UpsertBuilder().apply(configure).build())
+        val upsert = UpsertBuilder().apply(configure)
+        operations += PointsUpdateOperation.Upsert(upsert.build(), upsert.condition())
     }
 
     /** Delete the selected points. */
@@ -38,7 +39,7 @@ public class BatchUpdateBuilder {
         operations += PointsUpdateOperation.SetPayload(payload, selector, key)
     }
 
-    /** Replace the selected points' payload with [payload]. */
+    /** Replace the selected points' whole payload with [payload]. */
     public fun overwritePayload(payload: Payload, selector: DeleteSelector) {
         operations += PointsUpdateOperation.OverwritePayload(payload, selector)
     }
@@ -58,6 +59,12 @@ public class BatchUpdateBuilder {
     public fun updateVectors(points: List<PointVectors>) {
         require(points.isNotEmpty()) { "updateVectors needs at least one point" }
         operations += PointsUpdateOperation.UpdateVectors(points)
+    }
+
+    /** As [updateVectors], leaving out the points that do not match [onlyIf]. */
+    public fun updateVectors(points: List<PointVectors>, onlyIf: FilterBuilder.() -> Unit) {
+        require(points.isNotEmpty()) { "updateVectors needs at least one point" }
+        operations += PointsUpdateOperation.UpdateVectors(points, FilterBuilder().apply(onlyIf).build())
     }
 
     /** Delete the named [vectors] from the selected points. */
@@ -84,9 +91,7 @@ public class BatchUpdateBuilder {
      */
     public fun byFilter(configure: FilterBuilder.() -> Unit): DeleteSelector {
         val filter = FilterBuilder().apply(configure).build()
-        require(filter.hasConditions()) {
-            "byFilter requires at least one condition; an empty filter would match every point"
-        }
+        filter.requireConditions("byFilter")
         return DeleteSelector.ByFilter(filter)
     }
 

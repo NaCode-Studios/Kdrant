@@ -8,6 +8,7 @@ import dev.kdrant.model.PointId
 import dev.kdrant.model.ScrollRequest
 import dev.kdrant.model.ShardKey
 import dev.kdrant.model.WithPayload
+import dev.kdrant.model.WithVector
 import kotlinx.serialization.json.JsonPrimitive
 
 /** DSL for `scroll`. The page size is fixed by the `scroll(pageSize = ...)` argument. */
@@ -15,6 +16,7 @@ import kotlinx.serialization.json.JsonPrimitive
 public class ScrollBuilder internal constructor(private val pageSize: Int) {
     private var filter: Filter? = null
     private var orderBy: OrderBy? = null
+    private var withVectors: WithVector? = null
 
     /** Which payload to return (defaults to the server's behavior). */
     public var withPayload: WithPayload? = null
@@ -53,6 +55,11 @@ public class ScrollBuilder internal constructor(private val pageSize: Int) {
      * returns no id cursor for one.
      */
     public var startAt: PointId? = null
+
+    /** Return only the stored vectors with these names. Overrides [withVector]. */
+    public fun withVectors(vararg names: String) {
+        withVectors = WithVector.Include(names.toList())
+    }
 
     /** Restrict the scroll to points matching this filter. */
     public fun filter(configure: FilterBuilder.() -> Unit) {
@@ -95,5 +102,6 @@ public class ScrollBuilder internal constructor(private val pageSize: Int) {
         orderBy = orderBy?.let { if (startFrom == null) it else it.copy(startFrom = startFrom) },
         shardKey = shardKey,
         routeAffinity = routeAffinity,
+        withVectors = withVectors,
     )
 }

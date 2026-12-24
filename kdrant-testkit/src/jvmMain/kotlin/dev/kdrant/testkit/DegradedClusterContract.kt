@@ -15,12 +15,11 @@ import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
-import org.testcontainers.DockerClientFactory
 
 /**
  * What the client does when the cluster is not healthy.
@@ -46,11 +45,7 @@ public abstract class DegradedClusterContract {
 
     @BeforeAll
     public fun startCluster() {
-        assumeTrue(
-            DockerClientFactory.instance().isDockerAvailable,
-            "Docker not available; skipping the degraded-cluster contract",
-        )
-        cluster = QdrantCluster().start()
+        cluster = QdrantCluster.startOrSkip()
         client = connect(cluster)
     }
 
@@ -166,56 +161,39 @@ public abstract class DegradedClusterContract {
      * whose call failed halfway was told only that it failed — leaving them to choose between writing
      * everything twice and losing the rest, with nothing to base the choice on.
      *
-     * `upsertMaxBatchsize` is what makes the failure land mid-call: the client's own batching stays
-     * under Qdrant's payload cap, and the server refuses anything over the smaller ceiling set here.
+     * The last point has a vector of the wrong length, so Qdrant takes the first request and refuses the
+     * second, every time. A limit on the collection's size would look like the natural way to do it, and it
+     * is enforced late enough that all the points get in.
      */
     @Test
     public fun `a batch that fails partway reports how many points were written`() {
         val name = "degraded-partial"
-        val transportBatch = 50
         runBlocking {
             client.createCollection(name) { vector { size = 4; distance = Distance.DOT } }
         }
+        val points = (1L..PARTIAL_POINTS).map { point(it) } +
+            PointStruct(PointId.num(PARTIAL_POINTS + 1), VectorData.Dense(listOf(0.1f, 0.2f)))
 
-        // Two batches go out. The first is inside the server's limit, the second is not, because the
-        // limit is lowered between them.
-        val first = (1L..transportBatch.toLong()).map { point(it) }
-        runBlocking { client.upsert(name, first.asFlow(), wait = true) }
-
-        runBlocking {
-            client.updateCollection(name) {
-                strictMode = StrictModeConfig(enabled = true, maxPointsCount = transportBatch.toLong())
-            }
+        val failure = assertThrows(KdrantException.PartiallyApplied::class.java) {
+            runBlocking { client.upsert(name, points.asFlow(), wait = true) }
         }
 
-        val failure = runCatching {
-            runBlocking {
-                client.upsert(
-                    name,
-                    ((transportBatch + 1L)..(transportBatch * 4L)).map { point(it) }.asFlow(),
-                    wait = true,
-                )
-            }
-        }.exceptionOrNull()
-
-        assumeTrue(failure != null, "this Qdrant did not enforce maxPointsCount; nothing to assert")
-        val partial = failure as? KdrantException.PartiallyApplied
-        assertTrue(
-            partial != null || failure is KdrantException,
-            "an over-limit upsert should fail as a KdrantException, got $failure",
+        assertTrue(failure.applied in 1..PARTIAL_POINTS.toInt(), "part of it landed, got ${failure.applied}")
+        assertEquals(
+            failure.applied.toLong(),
+            runBlocking { client.count(name, exact = true) },
+            "the count it reports has to be the count the collection holds",
         )
-        if (partial != null) {
-            assertTrue(partial.applied > 0, "PartiallyApplied should name the points that landed")
-            assertEquals(
-                partial.applied.toLong(),
-                runBlocking { client.count(name, exact = true) } - transportBatch,
-                "the count it reports has to be the count the collection holds",
-            )
-        }
+        assertFalse(failure.retryable, "sending a malformed point again fails again")
     }
 
     private fun point(id: Long) = PointStruct(
         id = PointId.num(id),
         vector = VectorData.Dense(listOf(0.1f, 0.2f, 0.3f, id / 1000f)),
     )
+
+    private companion object {
+        /** Fills the first request of both engines, which send 1000 and 256 points at a time by default. */
+        const val PARTIAL_POINTS = 1000L
+    }
 }

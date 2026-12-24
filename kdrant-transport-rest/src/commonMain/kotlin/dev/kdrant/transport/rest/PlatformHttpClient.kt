@@ -13,7 +13,7 @@ import kotlin.time.Duration
  *
  * | Target | Engine | What it means for you |
  * | --- | --- | --- |
- * | JVM | CIO | Unchanged from every previous release. |
+ * | JVM, Android | OkHttp | It keeps its connections, which Ktor's CIO does not. On Android a plaintext `http://` Qdrant is refused unless the application's network security configuration allows the host. |
  * | iOS, macOS | Darwin | NSURLSession, so App Transport Security applies: a plaintext `http://` Qdrant is refused by the platform before Kdrant sees the request. Use TLS, or declare the ATS exception yourself. |
  * | Linux | Curl | Links against libcurl, which must be present on the host. It ships with the mainstream distributions; a slim container image may not have it. |
  * | Windows | WinHttp | Uses the system's HTTP stack and its certificate store. |

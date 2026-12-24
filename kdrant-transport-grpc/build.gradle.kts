@@ -47,6 +47,8 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.grpc.inprocess)
+    // Certificates made in memory for the trust tests. Test-only: it must never reach a published POM.
+    testImplementation(libs.ktor.network.tls.certificates)
 
     // The shared client contract, run here against the same real Qdrant the REST engine is held to.
     testImplementation(project(":kdrant-testkit"))
@@ -80,6 +82,13 @@ protobuf {
 
 tasks.test {
     useJUnitPlatform()
+    // Each integration class starts its own Qdrant on its own ports, so classes can overlap. Methods
+    // stay in order: the cluster suite stops a node partway through and cannot share it.
+    systemProperty("junit.jupiter.execution.parallel.enabled", "true")
+    systemProperty("junit.jupiter.execution.parallel.mode.default", "same_thread")
+    systemProperty("junit.jupiter.execution.parallel.mode.classes.default", "concurrent")
+    systemProperty("junit.jupiter.execution.parallel.config.strategy", "fixed")
+    systemProperty("junit.jupiter.execution.parallel.config.fixed.parallelism", "4")
     testLogging {
         events("passed", "skipped", "failed")
         exceptionFormat = TestExceptionFormat.FULL

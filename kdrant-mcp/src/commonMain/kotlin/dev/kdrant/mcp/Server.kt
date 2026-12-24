@@ -45,9 +45,9 @@ internal fun mcpServer(
  */
 private fun instructions(allowWrites: Boolean): String = buildString {
     append(
-        "Search and read a Qdrant vector database. Call describe_collection before search_points: it " +
-            "reports the vector dimension the collection expects and which payload fields are indexed, " +
-            "and a query vector of the wrong width is refused. ",
+        "Search and read a Qdrant vector database. Call describe_collection first: it reports the vector " +
+            "dimension the collection expects, and a query vector of the wrong width is refused. It also " +
+            "lists the text fields search_text can rank by keyword, which needs no vector at all. ",
     )
     append(
         if (allowWrites) {

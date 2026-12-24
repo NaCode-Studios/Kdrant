@@ -22,8 +22,8 @@ import java.time.ZoneOffset
  *
  * REST filters are write-only — Qdrant never echoes one back, so `ConditionSerializer` only serializes.
  * That leaves this mapping with no round trip to be checked against, which is why [toModel] exists at
- * all: nothing in the engine reads a filter off the wire, but a table of 7 condition types and 12
- * matchers is exactly the kind of code where a swapped field goes unnoticed for a release. A reverse
+ * all: nothing in the engine reads a filter off the wire, but a table of every condition type and
+ * matcher is exactly the kind of code where a swapped field goes unnoticed for a release. A reverse
  * direction makes every branch checkable by test rather than by inspection.
  *
  * Three shapes do not line up, and each one is refused rather than approximated:
@@ -123,6 +123,8 @@ internal object FilterMapping {
             is FieldMatcher.MatchTextAny -> builder.match = Common.Match.newBuilder().setTextAny(matcher.text).build()
             is FieldMatcher.MatchPhrase -> builder.match = Common.Match.newBuilder().setPhrase(matcher.text).build()
             is FieldMatcher.MatchPrefix -> builder.match = Common.Match.newBuilder().setPrefix(matcher.prefix).build()
+            is FieldMatcher.MatchSubstring ->
+                builder.match = Common.Match.newBuilder().setSubstring(matcher.substring).build()
             is FieldMatcher.Range -> builder.range = rangeToProto(matcher)
             is FieldMatcher.DatetimeRange -> builder.datetimeRange = datetimeRangeToProto(matcher, condition.key)
             is FieldMatcher.ValuesCount -> builder.valuesCount = valuesCountToProto(matcher)
@@ -204,6 +206,7 @@ internal object FilterMapping {
             Common.Match.MatchValueCase.TEXT_ANY -> FieldMatcher.MatchTextAny(match.textAny)
             Common.Match.MatchValueCase.PHRASE -> FieldMatcher.MatchPhrase(match.phrase)
             Common.Match.MatchValueCase.PREFIX -> FieldMatcher.MatchPrefix(match.prefix)
+            Common.Match.MatchValueCase.SUBSTRING -> FieldMatcher.MatchSubstring(match.substring)
             Common.Match.MatchValueCase.KEYWORDS ->
                 FieldMatcher.MatchAny(match.keywords.stringsList.map(::JsonPrimitive))
             Common.Match.MatchValueCase.INTEGERS ->

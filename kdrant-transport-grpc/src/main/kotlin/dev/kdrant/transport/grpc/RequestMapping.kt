@@ -2,21 +2,19 @@
 
 package dev.kdrant.transport.grpc
 
+import dev.kdrant.model.AcornSearchParams
 import dev.kdrant.model.DeleteSelector
 import dev.kdrant.model.Direction
 import dev.kdrant.model.Memory
 import dev.kdrant.model.OrderBy
-import dev.kdrant.model.PayloadIndexParams
 import dev.kdrant.model.PayloadSchemaType
 import dev.kdrant.model.PointVectors
-import dev.kdrant.model.PointsUpdateOperation
 import dev.kdrant.model.QuantizationSearchParams
 import dev.kdrant.model.ScrollRequest
 import dev.kdrant.model.SearchParams
 import dev.kdrant.model.ShardKey
-import dev.kdrant.model.StemmingAlgorithm
-import dev.kdrant.model.Tokenizer
 import dev.kdrant.model.WithPayload
+import dev.kdrant.model.WithVector
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.longOrNull
@@ -55,9 +53,22 @@ internal object RequestMapping {
         }.build()
     }
 
-    /** As [withPayload]: `null` leaves the field off rather than sending an explicit false. */
-    fun withVectors(include: Boolean?): Points.WithVectorsSelector? = include?.let {
-        Points.WithVectorsSelector.newBuilder().setEnable(it).build()
+    /**
+     * As [withPayload]: `null` leaves the field off rather than sending an explicit false. [selector]
+     * wins over [include], as the models document.
+     */
+    fun withVectors(include: Boolean?, selector: WithVector? = null): Points.WithVectorsSelector? {
+        if (include == null && selector == null) return null
+        return Points.WithVectorsSelector.newBuilder().apply {
+            when (selector) {
+                null -> enable = include == true
+                WithVector.All -> enable = true
+                WithVector.None -> enable = false
+                is WithVector.Include ->
+                    this.include =
+                        Points.VectorsSelector.newBuilder().addAllNames(selector.names).build()
+            }
+        }.build()
     }
 
     fun pointsSelector(selector: DeleteSelector): Points.PointsSelector =
@@ -89,17 +100,21 @@ internal object RequestMapping {
 
     fun searchParams(params: SearchParams?): Points.SearchParams? = params?.let {
         Points.SearchParams.newBuilder().apply {
-            it.hnswEf?.let { ef -> hnswEf = ef.toLong() }
-            it.exact?.let { value -> exact = value }
-            it.indexedOnly?.let { value -> indexedOnly = value }
-            it.quantization?.let { quantization = quantizationSearchParams(it) }
-            it.idf?.let { idf ->
-                this.idf = Points.IdfParams.newBuilder()
-                    .setCorpus(FilterMapping.toProto(idf.corpus))
-                    .build()
-            }
+            params.hnswEf?.let { hnswEf = it.toLong() }
+            params.exact?.let { exact = it }
+            params.indexedOnly?.let { indexedOnly = it }
+            params.quantization?.let { quantization = quantizationSearchParams(it) }
+            params.idf?.let { setIdf(Points.IdfParams.newBuilder().setCorpus(FilterMapping.toProto(it.corpus))) }
+            params.acorn?.let { acorn = acorn(it) }
+            params.maxSparseDims?.let { maxSparseDims = it.toLong() }
         }.build()
     }
+
+    private fun acorn(params: AcornSearchParams): Points.AcornSearchParams =
+        Points.AcornSearchParams.newBuilder().apply {
+            enable = params.enable
+            params.maxSelectivity?.let { maxSelectivity = it }
+        }.build()
 
     private fun quantizationSearchParams(
         params: QuantizationSearchParams,
@@ -120,66 +135,24 @@ internal object RequestMapping {
         orderBy.startFrom?.let { startFrom = startFrom(it, orderBy.key) }
     }.build()
 
-    fun scrollPoints(name: String, request: ScrollRequest): Points.ScrollPoints =
+    fun scrollPoints(name: String, request: ScrollRequest, options: WireOptions): Points.ScrollPoints =
         Points.ScrollPoints.newBuilder().apply {
             collectionName = name
             limit = request.limit
             request.filter?.let { filter = FilterMapping.toProto(it) }
             request.offset?.let { offset = PointMapping.idToProto(it) }
             request.orderBy?.let { orderBy = RequestMapping.orderBy(it) }
-            RequestMapping.shardKeySelector(request.shardKey)?.let { shardKeySelector = it }
+            (shardKeySelector(request.shardKey) ?: options.shardKeys)?.let { shardKeySelector = it }
+            options.consistency?.let { readConsistency = it }
+            options.seconds?.let { timeout = it }
             withPayload(request.withPayload)?.let { withPayload = it }
-            withVectors(request.withVector)?.let { withVectors = it }
+            withVectors(request.withVector, request.withVectors)?.let { withVectors = it }
         }.build()
 
     fun pointVectors(vectors: PointVectors): Points.PointVectors = Points.PointVectors.newBuilder()
         .setId(PointMapping.idToProto(vectors.id))
         .setVectors(PointMapping.vectorsToProto(vectors.vector))
         .build()
-
-    fun updateOperation(operation: PointsUpdateOperation): Points.PointsUpdateOperation {
-        val builder = Points.PointsUpdateOperation.newBuilder()
-        when (operation) {
-            is PointsUpdateOperation.Upsert ->
-                builder.upsert = Points.PointsUpdateOperation.PointStructList.newBuilder()
-                    .addAllPoints(operation.points.map(PointMapping::pointToProto))
-                    .build()
-            is PointsUpdateOperation.Delete ->
-                builder.deletePoints = Points.PointsUpdateOperation.DeletePoints.newBuilder()
-                    .setPoints(pointsSelector(operation.selector))
-                    .build()
-            is PointsUpdateOperation.SetPayload ->
-                builder.setPayload = Points.PointsUpdateOperation.SetPayload.newBuilder().apply {
-                    putAllPayload(PayloadMapping.toProto(operation.payload))
-                    pointsSelector = pointsSelector(operation.selector)
-                    operation.key?.let { key = it }
-                }.build()
-            is PointsUpdateOperation.OverwritePayload ->
-                builder.overwritePayload = Points.PointsUpdateOperation.OverwritePayload.newBuilder()
-                    .putAllPayload(PayloadMapping.toProto(operation.payload))
-                    .setPointsSelector(pointsSelector(operation.selector))
-                    .build()
-            is PointsUpdateOperation.DeletePayload ->
-                builder.deletePayload = Points.PointsUpdateOperation.DeletePayload.newBuilder()
-                    .addAllKeys(operation.keys)
-                    .setPointsSelector(pointsSelector(operation.selector))
-                    .build()
-            is PointsUpdateOperation.ClearPayload ->
-                builder.clearPayload = Points.PointsUpdateOperation.ClearPayload.newBuilder()
-                    .setPoints(pointsSelector(operation.selector))
-                    .build()
-            is PointsUpdateOperation.UpdateVectors ->
-                builder.updateVectors = Points.PointsUpdateOperation.UpdateVectors.newBuilder()
-                    .addAllPoints(operation.points.map(::pointVectors))
-                    .build()
-            is PointsUpdateOperation.DeleteVectors ->
-                builder.deleteVectors = Points.PointsUpdateOperation.DeleteVectors.newBuilder()
-                    .setPointsSelector(pointsSelector(operation.selector))
-                    .setVectors(Points.VectorsSelector.newBuilder().addAllNames(operation.vectors))
-                    .build()
-        }
-        return builder.build()
-    }
 
     fun fieldType(schema: PayloadSchemaType): Points.FieldType = when (schema) {
         PayloadSchemaType.KEYWORD -> Points.FieldType.FieldTypeKeyword
@@ -192,141 +165,20 @@ internal object RequestMapping {
         PayloadSchemaType.UUID -> Points.FieldType.FieldTypeUuid
     }
 
-    /**
-     * The index type carried by [params], so the gRPC request names it the way the REST body's
-     * `type` discriminator does.
-     */
-    fun fieldType(params: PayloadIndexParams): Points.FieldType = when (params) {
-        is PayloadIndexParams.Keyword -> Points.FieldType.FieldTypeKeyword
-        is PayloadIndexParams.Integer -> Points.FieldType.FieldTypeInteger
-        is PayloadIndexParams.Float -> Points.FieldType.FieldTypeFloat
-        is PayloadIndexParams.Geo -> Points.FieldType.FieldTypeGeo
-        is PayloadIndexParams.Text -> Points.FieldType.FieldTypeText
-        is PayloadIndexParams.Bool -> Points.FieldType.FieldTypeBool
-        is PayloadIndexParams.Datetime -> Points.FieldType.FieldTypeDatetime
-        is PayloadIndexParams.Uuid -> Points.FieldType.FieldTypeUuid
-    }
-
-    /**
-     * The index parameters as the protobuf oneof. Every field is optional on both sides, so an unset
-     * Kotlin `null` stays unset here rather than being sent as a default the server would then apply.
-     */
-    fun indexParams(params: PayloadIndexParams): Collections.PayloadIndexParams =
-        Collections.PayloadIndexParams.newBuilder().apply {
-            when (params) {
-                is PayloadIndexParams.Keyword -> keywordIndexParams = keyword(params)
-                is PayloadIndexParams.Integer -> integerIndexParams = integer(params)
-                is PayloadIndexParams.Float -> floatIndexParams = float(params)
-                is PayloadIndexParams.Geo -> geoIndexParams = geo(params)
-                is PayloadIndexParams.Text -> textIndexParams = text(params)
-                is PayloadIndexParams.Bool -> boolIndexParams = bool(params)
-                is PayloadIndexParams.Datetime -> datetimeIndexParams = datetime(params)
-                is PayloadIndexParams.Uuid -> uuidIndexParams = uuid(params)
-            }
-        }.build()
-
-    private fun keyword(params: PayloadIndexParams.Keyword): Collections.KeywordIndexParams =
-        Collections.KeywordIndexParams.newBuilder().apply {
-            params.isTenant?.let { isTenant = it }
-            params.onDisk?.let { onDisk = it }
-            // REST spells this as a boolean; gRPC as an empty message whose presence enables it.
-            if (params.prefix == true) prefix = Collections.KeywordPrefixParams.newBuilder().build()
-            params.memory?.let { memory = memory(it) }
-            params.enableHnsw?.let { enableHnsw = it }
-        }.build()
-
-    private fun integer(params: PayloadIndexParams.Integer): Collections.IntegerIndexParams =
-        Collections.IntegerIndexParams.newBuilder().apply {
-            params.lookup?.let { lookup = it }
-            params.range?.let { range = it }
-            params.isPrincipal?.let { isPrincipal = it }
-            params.onDisk?.let { onDisk = it }
-            params.memory?.let { memory = memory(it) }
-            params.enableHnsw?.let { enableHnsw = it }
-        }.build()
-
-    private fun float(params: PayloadIndexParams.Float): Collections.FloatIndexParams =
-        Collections.FloatIndexParams.newBuilder().apply {
-            params.isPrincipal?.let { isPrincipal = it }
-            params.onDisk?.let { onDisk = it }
-            params.memory?.let { memory = memory(it) }
-            params.enableHnsw?.let { enableHnsw = it }
-        }.build()
-
-    private fun geo(params: PayloadIndexParams.Geo): Collections.GeoIndexParams =
-        Collections.GeoIndexParams.newBuilder().apply {
-            params.onDisk?.let { onDisk = it }
-            params.memory?.let { memory = memory(it) }
-            params.enableHnsw?.let { enableHnsw = it }
-        }.build()
-
-    private fun text(params: PayloadIndexParams.Text): Collections.TextIndexParams =
-        Collections.TextIndexParams.newBuilder().apply {
-            // The tokenizer is a plain field rather than an optional one, and its zero value is
-            // `Unknown`, which the server rejects. Leaving it unset therefore means asking for the
-            // server's own default explicitly.
-            tokenizer = tokenizer(params.tokenizer)
-            params.lowercase?.let { lowercase = it }
-            params.minTokenLen?.let { minTokenLen = it.toLong() }
-            params.maxTokenLen?.let { maxTokenLen = it.toLong() }
-            params.phraseMatching?.let { phraseMatching = it }
-            params.asciiFolding?.let { asciiFolding = it }
-            params.stemmer?.let { stemmer = stemmer(it) }
-            params.onDisk?.let { onDisk = it }
-            params.memory?.let { memory = memory(it) }
-            params.enableHnsw?.let { enableHnsw = it }
-        }.build()
-
-    private fun bool(params: PayloadIndexParams.Bool): Collections.BoolIndexParams =
-        Collections.BoolIndexParams.newBuilder().apply {
-            params.onDisk?.let { onDisk = it }
-            params.memory?.let { memory = memory(it) }
-            params.enableHnsw?.let { enableHnsw = it }
-        }.build()
-
-    private fun datetime(params: PayloadIndexParams.Datetime): Collections.DatetimeIndexParams =
-        Collections.DatetimeIndexParams.newBuilder().apply {
-            params.isPrincipal?.let { isPrincipal = it }
-            params.onDisk?.let { onDisk = it }
-            params.memory?.let { memory = memory(it) }
-            params.enableHnsw?.let { enableHnsw = it }
-        }.build()
-
-    private fun uuid(params: PayloadIndexParams.Uuid): Collections.UuidIndexParams =
-        Collections.UuidIndexParams.newBuilder().apply {
-            params.isTenant?.let { isTenant = it }
-            params.onDisk?.let { onDisk = it }
-            params.memory?.let { memory = memory(it) }
-            params.enableHnsw?.let { enableHnsw = it }
-        }.build()
-
-    private fun tokenizer(value: Tokenizer?): Collections.TokenizerType = when (value) {
-        null -> Collections.TokenizerType.Word
-        Tokenizer.PREFIX -> Collections.TokenizerType.Prefix
-        Tokenizer.WHITESPACE -> Collections.TokenizerType.Whitespace
-        Tokenizer.WORD -> Collections.TokenizerType.Word
-        Tokenizer.MULTILINGUAL -> Collections.TokenizerType.Multilingual
-    }
-
-    /**
-     * Qdrant's gRPC shape is a oneof rather than REST's tagged object, so the two spellings differ and the
-     * model carries neither: `{"type":"snowball","language":"italian"}` over HTTP, a `snowball` field here.
-     */
-    private fun stemmer(algorithm: StemmingAlgorithm): Collections.StemmingAlgorithm =
-        Collections.StemmingAlgorithm.newBuilder().apply {
-            when (algorithm) {
-                is StemmingAlgorithm.Snowball -> snowball = Collections.SnowballParams.newBuilder()
-                    .setLanguage(algorithm.language.name.lowercase())
-                    .build()
-                StemmingAlgorithm.Disabled -> disabled = Collections.DisabledStemmer.newBuilder().build()
-            }
-        }.build()
-
     fun memory(memory: Memory): Collections.Memory = when (memory) {
         Memory.COLD -> Collections.Memory.Cold
         Memory.CACHED -> Collections.Memory.Cached
         Memory.PINNED -> Collections.Memory.Pinned
+        Memory.UNKNOWN -> refuseUnknown("Memory")
     }
+
+    /**
+     * An `UNKNOWN` only ever comes from reading a newer server, so there is nothing to write back. The
+     * REST engine refuses it in the serializer with the same words.
+     */
+    fun refuseUnknown(type: String): Nothing = throw IllegalArgumentException(
+        "$type.UNKNOWN stands for a value this client did not recognise in a response, so it cannot be sent",
+    )
 
     /**
      * `start_from` is one field of an untyped JSON value in REST and a four-way oneof here, so the

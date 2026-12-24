@@ -1,6 +1,9 @@
 package dev.kdrant.transport.grpc
 
 import dev.kdrant.kdrantConfig
+import dev.kdrant.model.ClusterOperation
+import dev.kdrant.model.QuotaConfig
+import dev.kdrant.model.ReshardingDirection
 import io.grpc.inprocess.InProcessChannelBuilder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -34,9 +37,19 @@ class RestOnlyOperationsTest {
     fun `every operation gRPC does not carry fails by naming itself and REST`(): List<DynamicTest> {
         val operations: Map<String, suspend () -> Unit> = mapOf(
             "quotas" to { transport.quotas() },
-            "updateQuotas" to { transport.updateQuotas(dev.kdrant.model.QuotaConfig(enabled = true)) },
+            "updateQuotas" to { transport.updateQuotas(QuotaConfig(enabled = true)) },
             "telemetry" to { transport.telemetry() },
             "metrics" to { transport.metrics() },
+            "optimizations" to { transport.optimizations("c", emptySet(), null) },
+            "clusterStatus" to { transport.clusterStatus() },
+            "clusterTelemetry" to { transport.clusterTelemetry(null, null) },
+            "removePeer" to { transport.removePeer(1, force = false, timeout = null) },
+            "recoverRaftState" to { transport.recoverRaftState() },
+            "sharedIndexing" to { transport.sharedIndexing() },
+            "setSharedIndexing" to { transport.setSharedIndexing(enabled = true, wait = false) },
+            "resharding" to {
+                transport.updateCollectionCluster("c", ClusterOperation.StartResharding(ReshardingDirection.UP), null)
+            },
             "listIssues" to { transport.listIssues() },
             "clearIssues" to { transport.clearIssues() },
             "recoverSnapshot" to { transport.recoverSnapshot("c", "file://x", null, null, true) },
@@ -62,7 +75,8 @@ class RestOnlyOperationsTest {
     fun `the streaming downloads fail at the call, not on the first collect`(): List<DynamicTest> {
         // These return a Flow rather than suspending, so a lazy failure would surface far from the
         // mistake — at the collector, in whatever coroutine happened to consume it.
-        val downloads: Map<String, () -> Flow<ByteArray>> = mapOf(
+        val downloads: List<Pair<String, () -> Flow<ByteArray>>> = listOf(
+            "downloadShardSnapshot" to { transport.downloadShardSnapshot("c", 0) },
             "downloadSnapshot" to { transport.downloadSnapshot("c", "s") },
             "downloadShardSnapshot" to { transport.downloadShardSnapshot("c", 0, "s") },
             "downloadStorageSnapshot" to { transport.downloadStorageSnapshot("s") },

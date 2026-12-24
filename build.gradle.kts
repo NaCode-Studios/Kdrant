@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.dokka)
     alias(libs.plugins.dokka.javadoc) apply false
     alias(libs.plugins.maven.publish) apply false
+    alias(libs.plugins.cyclonedx) apply false
     alias(libs.plugins.binary.compatibility.validator)
     alias(libs.plugins.ktlint) apply false
     alias(libs.plugins.detekt) apply false
@@ -14,6 +15,17 @@ plugins {
 subprojects {
     group = "io.github.nacode-studios"
     version = "2.3.0"
+}
+
+// Which server the integration tests run against, and whether they run at all, is decided by the
+// environment. Gradle cannot see that on its own: a run where every one of them was skipped would be
+// cached as a pass and handed back to the next run that did have a server.
+subprojects {
+    tasks.withType<Test>().configureEach {
+        listOf("QDRANT_IMAGE", "KDRANT_QDRANT_HOME", "KDRANT_QDRANT_VERSIONS").forEach { name ->
+            inputs.property("environment.$name", providers.environmentVariable(name)).optional(true)
+        }
+    }
 }
 
 // The POM description is the sentence a catalog puts on the card, and it is the one surface a stranger
@@ -55,6 +67,60 @@ subprojects {
             }
         }
         tasks.named("check") { dependsOn(verifyPublishedDescription) }
+    }
+}
+
+// The artifacts as a consumer resolves them, without a release: `example-android` is a build of its own and
+// depends on the published coordinates, because what Gradle picks for an Android application out of a
+// multiplatform publication is the first thing it is there to show.
+subprojects {
+    plugins.withId("com.vanniktech.maven.publish") {
+        extensions.configure<PublishingExtension> {
+            repositories.maven {
+                name = "build"
+                url = uri(rootProject.layout.buildDirectory.dir("repository"))
+            }
+        }
+    }
+    // Unsigned, and only there: every other publication still refuses to go out without a key.
+    if (gradle.startParameter.taskNames.any { it.endsWith("ToBuildRepository") }) {
+        tasks.withType<Sign>().configureEach { enabled = false }
+    }
+}
+
+// The dependency stack of every artifact, as a file. A library that argues from its dependencies should be
+// able to hand them over, and a consumer whose procurement asks for an SBOM otherwise builds one from a POM.
+// The release attaches what `sbom` writes; see release.yml.
+val sbom = tasks.register<Sync>("sbom") {
+    description = "Writes a CycloneDX SBOM for each published module and binary to build/sbom."
+    group = "build"
+    into(layout.buildDirectory.dir("sbom"))
+}
+subprojects {
+    val shipsBinaries = name in setOf("kdrant-cli", "kdrant-mcp")
+    val describe = Action<Plugin<*>> {
+        apply(plugin = "org.cyclonedx.bom")
+        val document = tasks.named<org.cyclonedx.gradle.CyclonedxDirectTask>("cyclonedxDirectBom") {
+            // What ships, on every target it ships for: the JVM classpath and the klibs a native binary links.
+            // Tests and build tools are not in the artifact, so they are not in its SBOM.
+            includeConfigs.set(listOf("runtimeClasspath", "jvmRuntimeClasspath", ".*CompileKlibraries"))
+            skipConfigs.set(listOf(".*[tT]est.*"))
+            includeBuildEnvironment.set(false)
+            projectType.set(
+                if (shipsBinaries) {
+                    org.cyclonedx.model.Component.Type.APPLICATION
+                } else {
+                    org.cyclonedx.model.Component.Type.LIBRARY
+                },
+            )
+        }
+        val fileName = "$name-$version.cdx.json"
+        sbom.configure { from(document.flatMap { it.jsonOutput }) { rename { fileName } } }
+    }
+    if (shipsBinaries) {
+        plugins.withId("org.jetbrains.kotlin.multiplatform", describe)
+    } else {
+        plugins.withId("com.vanniktech.maven.publish", describe)
     }
 }
 
@@ -106,6 +172,8 @@ apiValidation {
 
     ignoredProjects.add("example-rag")
     ignoredProjects.add("example-native-image")
+    ignoredProjects.add("example-typed-payload")
+    ignoredProjects.add("example-java")
     ignoredProjects.add("benchmarks")
     ignoredProjects.add("kdrant-testkit")
     // A command-line tool has users, not callers: its artifacts are binaries attached to the release
@@ -136,10 +204,13 @@ configure(
         project(":kdrant-koog"),
         project(":kdrant-transport-grpc"),
         project(":kdrant-migrate"),
+        project(":kdrant-inmemory"),
+        project(":kdrant-ksp"),
         project(":kdrant-cli"),
         project(":kdrant-testkit"),
         project(":example-rag"),
         project(":example-native-image"),
+        project(":example-typed-payload"),
     ),
 ) {
     apply(plugin = "org.jlleitschuh.gradle.ktlint")
@@ -195,13 +266,36 @@ configure(
     }
 }
 
-// Aggregate the documented modules into one multi-module HTML API site (published to GitHub Pages).
-// The kdrant-bom module carries no code and is intentionally excluded.
+// Aggregate the published modules into one multi-module HTML API reference. .github/workflows/docs.yml puts
+// the one of every release on GitHub Pages. kdrant-bom carries no code, and kdrant-ksp nothing to call: its
+// annotations are in kdrant-core.
 dependencies {
     dokka(project(":kdrant-core"))
     dokka(project(":kdrant-transport-rest"))
+    dokka(project(":kdrant-transport-grpc"))
+    dokka(project(":kdrant-spring-boot-starter"))
+    dokka(project(":kdrant-spring-ai"))
+    dokka(project(":kdrant-langchain4j"))
+    dokka(project(":kdrant-koog"))
+    dokka(project(":kdrant-micrometer"))
     dokka(project(":kdrant-otel"))
     dokka(project(":kdrant-migrate"))
+    dokka(project(":kdrant-inmemory"))
+}
+
+// Every declaration links to its source at the tag it was released from.
+subprojects {
+    plugins.withId("org.jetbrains.dokka") {
+        extensions.configure<org.jetbrains.dokka.gradle.DokkaExtension> {
+            dokkaSourceSets.configureEach {
+                sourceLink {
+                    localDirectory.set(rootDir)
+                    remoteUrl("https://github.com/NaCode-Studios/Kdrant/blob/v$version")
+                    remoteLineSuffix.set("#L")
+                }
+            }
+        }
+    }
 }
 
 // Coverage over the published library modules. The example and the benchmark harness are excluded:
@@ -217,6 +311,8 @@ dependencies {
     kover(project(":kdrant-otel"))
     kover(project(":kdrant-koog"))
     kover(project(":kdrant-migrate"))
+    kover(project(":kdrant-inmemory"))
+    kover(project(":kdrant-ksp"))
 }
 
 kover {

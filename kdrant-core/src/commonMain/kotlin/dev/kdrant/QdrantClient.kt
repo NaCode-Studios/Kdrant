@@ -14,12 +14,18 @@ import dev.kdrant.dsl.UpsertBuilder
 import dev.kdrant.internal.DefaultQdrantClient
 import dev.kdrant.model.AliasDescription
 import dev.kdrant.model.ClusterOperation
+import dev.kdrant.model.ClusterStatus
 import dev.kdrant.model.CollectionClusterInfo
 import dev.kdrant.model.CollectionDescription
 import dev.kdrant.model.CollectionInfo
+import dev.kdrant.model.CollectionOptimizations
+import dev.kdrant.model.CreateCollectionRequest
 import dev.kdrant.model.DeleteSelector
 import dev.kdrant.model.FacetHit
+import dev.kdrant.model.NamedVectorConfig
+import dev.kdrant.model.OptimizationDetail
 import dev.kdrant.model.Payload
+import dev.kdrant.model.PayloadIndexParams
 import dev.kdrant.model.PayloadSchemaType
 import dev.kdrant.model.PointGroup
 import dev.kdrant.model.PointId
@@ -28,13 +34,22 @@ import dev.kdrant.model.PointVectors
 import dev.kdrant.model.QuotaConfig
 import dev.kdrant.model.QuotaStatus
 import dev.kdrant.model.Record
+import dev.kdrant.model.ReplicaState
+import dev.kdrant.model.RequestOptions
 import dev.kdrant.model.ScoredPoint
 import dev.kdrant.model.SearchMatrixOffsets
 import dev.kdrant.model.SearchMatrixPairs
+import dev.kdrant.model.SearchOutcome
+import dev.kdrant.model.ServerVersion
 import dev.kdrant.model.ShardKey
+import dev.kdrant.model.SharedIndexing
 import dev.kdrant.model.SnapshotDescription
 import dev.kdrant.model.SnapshotPriority
+import dev.kdrant.model.UpdateCollectionRequest
+import dev.kdrant.model.UpsertCondition
+import dev.kdrant.model.WithLookup
 import dev.kdrant.model.WithPayload
+import dev.kdrant.model.WithVector
 import dev.kdrant.transport.QdrantTransport
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.JsonElement
@@ -49,6 +64,21 @@ import kotlinx.serialization.json.JsonObject
  * Every operation performs network I/O and may throw a [KdrantException].
  */
 public interface QdrantClient : AutoCloseable {
+
+    /**
+     * A view of this client that applies [options] to every request it makes: a timeout, a read
+     * consistency, a write ordering, a shard key.
+     *
+     * ```kotlin
+     * val strict = qdrant.withOptions(RequestOptions(consistency = ReadConsistency.Majority, timeout = 2.seconds))
+     * strict.retrieve("orders", listOf(PointId.num(7)))
+     * ```
+     *
+     * The view uses this client's connections, so making one costs nothing and it can be made per call.
+     * Options add up: a view of a view keeps what the first one set, except where the second sets it too.
+     * Closing a view does nothing, and closing this client closes its views with it.
+     */
+    public fun withOptions(options: RequestOptions): QdrantClient
 
     /**
      * Create a collection.
@@ -70,6 +100,9 @@ public interface QdrantClient : AutoCloseable {
      * @throws KdrantException.Transport on a connection failure or server error.
      */
     public suspend fun createCollection(name: String, configure: CreateCollectionBuilder.() -> Unit)
+
+    /** Create a collection from a [request] built elsewhere, such as one read from a file. */
+    public suspend fun createCollection(name: String, request: CreateCollectionRequest)
 
     /**
      * Create the collection if it is missing, and otherwise check that the one already there is the one
@@ -104,6 +137,9 @@ public interface QdrantClient : AutoCloseable {
      * ```
      */
     public suspend fun updateCollection(name: String, configure: UpdateCollectionBuilder.() -> Unit)
+
+    /** Update a collection from a [request] built elsewhere. A setting it leaves null is left unchanged. */
+    public suspend fun updateCollection(name: String, request: UpdateCollectionRequest)
 
     /**
      * Delete a collection. Deleting a collection that does not exist is a no-op on the server.
@@ -153,6 +189,22 @@ public interface QdrantClient : AutoCloseable {
      */
     public suspend fun upsert(name: String, points: Flow<PointStruct>, wait: Boolean = false)
 
+    /**
+     * Upsert points streamed from a [Flow], touching only the ones [condition] allows. With the DSL
+     * `upsert` the same is said with `mode` and `updateFilter { }`.
+     *
+     * ```kotlin
+     * // Fill in what is missing, and leave alone what is already there.
+     * qdrant.upsert("docs", backfill, UpsertCondition(mode = UpdateMode.INSERT_ONLY))
+     * ```
+     */
+    public suspend fun upsert(
+        name: String,
+        points: Flow<PointStruct>,
+        condition: UpsertCondition,
+        wait: Boolean = false,
+    )
+
     /** Upsert points from a lazy [Sequence], chunked by the engine (see the [Flow] overload). */
     public suspend fun upsert(name: String, points: Sequence<PointStruct>, wait: Boolean = false)
 
@@ -185,15 +237,41 @@ public interface QdrantClient : AutoCloseable {
     ): List<List<ScoredPoint>>
 
     /**
+     * As [searchBatch], with a search that cannot run reported in its own place.
+     *
+     * [searchBatch] fails as a whole when one of its searches does, so a single point that was deleted
+     * loses every other answer in the batch. Here each search has an outcome of its own:
+     *
+     * ```kotlin
+     * qdrant.searchBatchOutcomes("docs") { ids.forEach { search { query(it) } } }.forEach { outcome ->
+     *     when (outcome) {
+     *         is SearchOutcome.Hits -> show(outcome.points)
+     *         is SearchOutcome.Failed -> log(outcome.error.message)
+     *     }
+     * }
+     * ```
+     *
+     * Qdrant 1.20.3 and later. An older server does not know the setting and fails the whole batch. So does
+     * a failure that is not about one search, such as a collection that does not exist.
+     */
+    public suspend fun searchBatchOutcomes(
+        name: String,
+        configure: BatchSearchBuilder.() -> Unit,
+    ): List<SearchOutcome>
+
+    /**
      * Grouped search: return hits grouped by the [groupBy] payload field.
      *
      * @param groupSize max hits per group. @param limit max number of groups.
+     * @param withLookup fetch, for each group, the point of another collection whose id is the group's
+     *   value, such as the document a group of chunks belongs to. It comes back in [PointGroup.lookup].
      */
     public suspend fun searchGroups(
         name: String,
         groupBy: String,
         groupSize: Int? = null,
         limit: Int? = null,
+        withLookup: WithLookup? = null,
         configure: SearchBuilder.() -> Unit,
     ): List<PointGroup>
 
@@ -310,6 +388,15 @@ public interface QdrantClient : AutoCloseable {
         routeAffinity: String? = null,
     ): List<Record>
 
+    /** Retrieve points by id with only the vectors [withVectors] names, e.g. `WithVector.include("title")`. */
+    public suspend fun retrieve(
+        name: String,
+        ids: List<PointId>,
+        withVectors: WithVector,
+        withPayload: WithPayload? = null,
+        routeAffinity: String? = null,
+    ): List<Record>
+
     /**
      * Create a payload field index so filtering on [field] scales. Without an index, filters do a
      * full scan.
@@ -348,6 +435,17 @@ public interface QdrantClient : AutoCloseable {
         configure: PayloadIndexBuilder.() -> Unit,
     )
 
+    /**
+     * Create a payload field index that is already described, as [IndexGap.needs] gives them and as a
+     * collection reports its own.
+     */
+    public suspend fun createPayloadIndex(
+        name: String,
+        field: String,
+        index: PayloadIndexParams,
+        wait: Boolean = false,
+    )
+
     /** Delete a payload field index. */
     public suspend fun deletePayloadIndex(name: String, field: String, wait: Boolean = false)
 
@@ -365,7 +463,13 @@ public interface QdrantClient : AutoCloseable {
         wait: Boolean = false,
     )
 
-    /** Replace the selected points' payload with [payload]. */
+    /**
+     * Replace the selected points' whole payload with [payload].
+     *
+     * To replace one top-level key and keep the others, send that key to [setPayload]: a merge replaces
+     * the value of each key it is given. Qdrant's own API has a `key` parameter here that looks like a
+     * way to do it. The server ignores it and drops the rest of the payload, so it is not offered.
+     */
     public suspend fun overwritePayload(
         name: String,
         payload: Payload,
@@ -411,6 +515,32 @@ public interface QdrantClient : AutoCloseable {
      * ```
      */
     public suspend fun updateVectors(name: String, points: List<PointVectors>, wait: Boolean = false)
+
+    /** Update the vectors of the points that match [onlyIf], and leave the others as they are. */
+    public suspend fun updateVectors(
+        name: String,
+        points: List<PointVectors>,
+        wait: Boolean = false,
+        onlyIf: FilterBuilder.() -> Unit,
+    )
+
+    /**
+     * Add a vector to a collection that already exists, so a new embedding model does not take a new
+     * collection. Points have no value for it until [updateVectors] gives them one.
+     *
+     * ```kotlin
+     * qdrant.createNamedVector("docs", "title_v2", NamedVectorConfig.Dense(1024, Distance.COSINE), wait = true)
+     * ```
+     */
+    public suspend fun createNamedVector(
+        name: String,
+        vector: String,
+        config: NamedVectorConfig,
+        wait: Boolean = false,
+    )
+
+    /** Remove a named vector from a collection, with every point's value for it. There is no undo. */
+    public suspend fun deleteNamedVector(name: String, vector: String, wait: Boolean = false)
 
     /** Delete the named [vectors] from the selected points. */
     public suspend fun deleteVectors(
@@ -478,6 +608,8 @@ public interface QdrantClient : AutoCloseable {
      * @param replicationFactor replicas per shard; the server's default when null.
      * @param placement peer ids allowed to hold these shards; anywhere when null.
      * @param timeout optional server-side commit timeout, in seconds.
+     * @param initialState see [dev.kdrant.model.CreateShardKeyRequest.initialState]. Leave it null unless the
+     *   shards are to be filled by [ClusterOperation.ReplicatePoints].
      */
     public suspend fun createShardKey(
         name: String,
@@ -486,7 +618,11 @@ public interface QdrantClient : AutoCloseable {
         replicationFactor: Int? = null,
         placement: List<Long>? = null,
         timeout: Int? = null,
+        initialState: ReplicaState? = null,
     )
+
+    /** The shard keys of a collection. Empty when it does not use custom sharding. */
+    public suspend fun listShardKeys(name: String): List<ShardKey>
 
     /**
      * Drop a custom sharding key **and the points in its shards**. There is no undo.
@@ -494,6 +630,44 @@ public interface QdrantClient : AutoCloseable {
      * @param timeout optional server-side commit timeout, in seconds.
      */
     public suspend fun deleteShardKey(name: String, shardKey: ShardKey, timeout: Int? = null)
+
+    /**
+     * The cluster as the peer that answers sees it: its members, who leads, and what could not be delivered.
+     *
+     * On a node that runs alone the status says so and the rest is empty. REST only.
+     */
+    public suspend fun clusterStatus(): ClusterStatus
+
+    /**
+     * Telemetry of the whole cluster in one answer: peers, collections, transfers and resharding.
+     * [telemetry] covers only the node that answers. REST only.
+     *
+     * @param timeout how long to wait for the other peers, in seconds.
+     */
+    public suspend fun clusterTelemetry(detailsLevel: Int? = null, timeout: Int? = null): JsonObject
+
+    /**
+     * Take a peer out of the cluster. REST only.
+     *
+     * Refused while the peer still holds shards, so move them first. [force] removes it anyway, and data
+     * whose only replica was there is gone.
+     */
+    public suspend fun removePeer(peerId: Long, force: Boolean = false, timeout: Int? = null)
+
+    /** Have the peer that answers fetch the consensus state again, when it has fallen behind. REST only. */
+    public suspend fun recoverRaftState()
+
+    /** Whether new index builds go to a shared indexing service. Qdrant 1.21 and later, REST only. */
+    public suspend fun sharedIndexing(): SharedIndexing
+
+    /**
+     * Send new index builds to the shared indexing service, or keep them on each node. It holds for the
+     * whole cluster and survives restarts. The service itself is set up in the server's configuration, and
+     * without one this is refused. Qdrant 1.21 and later, REST only.
+     *
+     * @param wait return only once the node that answers has the new setting.
+     */
+    public suspend fun setSharedIndexing(enabled: Boolean, wait: Boolean = false)
 
     /** List every alias across all collections. */
     public suspend fun listAliases(): List<AliasDescription>
@@ -538,14 +712,55 @@ public interface QdrantClient : AutoCloseable {
      *
      * Replaces rather than merges: a field left null in [config] unsets that limit rather than keeping
      * the one already there. Read [quotas] first and copy if that is not what you want.
+     *
+     * @param wait return only once the peer that answers has the new configuration, rather than as soon as
+     *   the change is proposed to the cluster.
      */
-    public suspend fun updateQuotas(config: QuotaConfig): QuotaStatus
+    public suspend fun updateQuotas(config: QuotaConfig, wait: Boolean = false): QuotaStatus
 
-    /** The server's telemetry as a raw JSON object (shape is server-version-specific). */
-    public suspend fun telemetry(): JsonObject
+    /**
+     * What the server is and which version it runs, for an application that has to choose by it.
+     *
+     * It answers without a key even on a server that requires one.
+     */
+    public suspend fun serverVersion(): ServerVersion
 
-    /** The server's Prometheus metrics as a text-exposition-format string. */
-    public suspend fun metrics(): String
+    /**
+     * What the collection's optimizers are doing, and how much is left. REST only.
+     *
+     * ```kotlin
+     * val left = qdrant.optimizations("docs").summary.queuedPoints
+     * ```
+     *
+     * @param include the lists to add to the summary and the running optimizations.
+     * @param completedLimit how many finished optimizations to list, the latest first. 16 by default.
+     */
+    public suspend fun optimizations(
+        name: String,
+        include: Set<OptimizationDetail> = emptySet(),
+        completedLimit: Int? = null,
+    ): CollectionOptimizations
+
+    /**
+     * The server's telemetry as a raw JSON object (shape is server-version-specific).
+     *
+     * @param detailsLevel how much to include, from 0 up.
+     * @param perCollection whether to split request statistics by collection.
+     * @param anonymize whether to leave out what identifies the deployment, such as collection names.
+     */
+    public suspend fun telemetry(
+        detailsLevel: Int? = null,
+        perCollection: Boolean? = null,
+        anonymize: Boolean? = null,
+    ): JsonObject
+
+    /**
+     * The server's Prometheus metrics as a text-exposition-format string.
+     *
+     * @param perCollection whether to label request metrics by collection instead of adding them up.
+     * @param anonymize whether to leave out what identifies the deployment.
+     */
+    public suspend fun metrics(perCollection: Boolean? = null, anonymize: Boolean? = null): String
 
     /** Detected performance issues as raw JSON (shape is server-version-specific). */
     public suspend fun listIssues(): JsonElement
@@ -597,7 +812,7 @@ public interface QdrantClient : AutoCloseable {
      * for later download or recover.
      *
      * @param wait if `true` (the default) return only once the snapshot exists; if `false` it is built in
-     *   the background. Note snapshot `wait` defaults to `true` — the opposite of the mutation `wait` flags.
+     *   the background, and what comes back is [SnapshotDescription.PENDING]. Note snapshot `wait` defaults to `true` — the opposite of the mutation `wait` flags.
      * @throws KdrantException.CollectionNotFound if the collection does not exist.
      */
     public suspend fun createSnapshot(name: String, wait: Boolean = true): SnapshotDescription
@@ -614,6 +829,8 @@ public interface QdrantClient : AutoCloseable {
      *
      * @param priority which data wins if the collection has replicas (see [SnapshotPriority]).
      * @param checksum optional SHA-256 checksum verified before recovery.
+     * @param apiKey the key the server presents when it fetches [location], if that takes one. It travels in
+     *   the request body, so a client that logs bodies logs it too.
      * @throws KdrantException.CollectionNotFound if the collection does not exist.
      */
     public suspend fun recoverSnapshot(
@@ -622,6 +839,7 @@ public interface QdrantClient : AutoCloseable {
         priority: SnapshotPriority? = null,
         checksum: String? = null,
         wait: Boolean = true,
+        apiKey: String? = null,
     )
 
     /**
@@ -685,6 +903,7 @@ public interface QdrantClient : AutoCloseable {
      *
      * @param priority which data wins if the shard has replicas (see [SnapshotPriority]).
      * @param checksum optional SHA-256 checksum verified before recovery.
+     * @param apiKey the key the server presents when it fetches [location], if that takes one.
      */
     public suspend fun recoverShardSnapshot(
         name: String,
@@ -693,10 +912,17 @@ public interface QdrantClient : AutoCloseable {
         priority: SnapshotPriority? = null,
         checksum: String? = null,
         wait: Boolean = true,
+        apiKey: String? = null,
     )
 
     /** Stream a shard snapshot's bytes as a cold [Flow]. See [downloadSnapshot]. */
     public fun downloadShardSnapshot(name: String, shardId: Int, snapshotName: String): Flow<ByteArray>
+
+    /**
+     * Stream the shard as it is now, as a snapshot file the server does not keep. It is
+     * [createShardSnapshot], [downloadShardSnapshot] and [deleteShardSnapshot] in one request.
+     */
+    public fun downloadShardSnapshot(name: String, shardId: Int): Flow<ByteArray>
 
     /** Upload a shard snapshot file (streamed from [data]) and recover that shard from it. */
     public suspend fun uploadShardSnapshot(
@@ -722,4 +948,4 @@ public interface QdrantClient : AutoCloseable {
 }
 
 /** Wraps a [QdrantTransport] into a [QdrantClient]. Used by transport factories. */
-public fun QdrantClient(transport: QdrantTransport): QdrantClient = DefaultQdrantClient(transport)
+public fun QdrantClient(transport: QdrantTransport): QdrantClient = DefaultQdrantClient(transport, RequestOptions())

@@ -66,4 +66,38 @@ public data class SearchGroupsRequest(
      */
     @Transient
     public val routeAffinity: String? = null,
+
+    /** Restrict the search to the shards holding this key. `null` searches every shard. */
+    @SerialName("shard_key")
+    public val shardKey: ShardKey? = null,
+
+    /** Fetch, for each group, the point of another collection whose id is the group's value. */
+    @SerialName("with_lookup")
+    public val withLookup: WithLookup? = null,
+
+    /**
+     * Which vectors to return, by name if need be. Overrides [withVector] when both are set.
+     *
+     * It is [Transient] because the two share one wire field, which the engine writes.
+     */
+    @Transient
+    public val withVectors: WithVector? = null,
+)
+
+/**
+ * Where to fetch the point a group stands for.
+ *
+ * It fits a collection of chunks grouped by document: the group's value is the document's id, and the
+ * lookup brings back the document's own payload in the same request, instead of storing it on every chunk.
+ */
+@Serializable
+public data class WithLookup(
+    @SerialName("collection")
+    public val collection: String,
+
+    @SerialName("with_payload")
+    public val withPayload: WithPayload? = null,
+
+    @SerialName("with_vectors")
+    public val withVectors: WithVector? = null,
 )

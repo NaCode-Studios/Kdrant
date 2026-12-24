@@ -1,22 +1,28 @@
 name: Benchmarks
 
-# Run on demand rather than per commit: JMH takes minutes and a shared runner is too noisy for a
-# number worth publishing. Run it on a quiet runner, then record the result in benchmarks/README.md.
+# Run on demand rather than per commit, and reported rather than enforced. A shared runner is noisy, so one of
+# them says nothing: the harness runs on ten, each figure is held against the official client on the same machine,
+# and how much the ten disagree is the band a change has to leave before it is called one. benchmarks/README.md
+# says how to read the result and how to accept a run as the new baseline.
 on:
   workflow_dispatch:
     inputs:
       qdrant:
         description: Qdrant image to benchmark against
-        default: "qdrant/qdrant:v1.19.1"
+        default: "qdrant/qdrant:v1.21.0"
         type: string
 
 permissions:
   contents: read
 
 jobs:
-  jmh:
-    name: JMH latency
+  measure:
+    name: JMH, machine ${{ matrix.machine }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     services:
       qdrant:
         image: ${{ inputs.qdrant }}
@@ -45,6 +51,17 @@ jobs:
           echo "Qdrant did not become ready" >&2
           exit 1
 
+      # Apart from the run, because ten machines ask for the same plugins at the same moment and one of them often
+      # does not get them. A download is worth another try, and a benchmark that throws is not.
+      - name: Build the JMH harness
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew :benchmarks:jmhJar --no-daemon --no-configuration-cache && exit 0
+            echo "attempt $attempt did not build it" >&2
+            sleep $((attempt * 20))
+          done
+          exit 1
+
       - name: Run the JMH harness
         env:
           QDRANT_HOST: localhost
@@ -55,8 +72,45 @@ jobs:
       - name: Upload the results
         uses: actions/upload-artifact@v7
         with:
-          name: jmh-results
-          path: |
-            benchmarks/build/results/jmh/
-            benchmarks/build/reports/jmh/
+          name: jmh-${{ matrix.machine }}
+          path: benchmarks/build/results/jmh/results.json
           retention-days: 30
+
+  compare:
+    name: Compare with the baseline
+    needs: measure
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: "17"
+          distribution: temurin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Download the results of every machine
+        uses: actions/download-artifact@v8
+        with:
+          pattern: jmh-*
+          path: jmh-results
+
+      - name: Compare
+        env:
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          QDRANT: ${{ inputs.qdrant }}
+        run: |
+          ./gradlew :benchmarks:compareBenchmarks -Pjmh.results=jmh-results -Pjmh.run="$RUN" \
+            -Pjmh.commit="$GITHUB_SHA" -Pjmh.qdrant="$QDRANT" --no-daemon --no-configuration-cache
+          cat benchmarks/build/reports/benchmarks/comparison.md >> "$GITHUB_STEP_SUMMARY"
+
+      # The file to commit when a change is meant to stay, with the run it came from inside it.
+      - name: Upload the baseline this run would make
+        uses: actions/upload-artifact@v7
+        with:
+          name: baseline
+          path: benchmarks/build/reports/benchmarks/baseline.json
+          retention-days: 90

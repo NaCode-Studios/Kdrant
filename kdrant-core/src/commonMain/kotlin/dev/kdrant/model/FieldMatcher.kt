@@ -32,6 +32,9 @@ public sealed interface FieldMatcher {
     /** Keyword prefix match (`match.prefix`). Served by a prefix-enabled keyword index, or scanned. */
     public data class MatchPrefix(public val prefix: String) : FieldMatcher
 
+    /** Keyword substring match (`match.substring`). Needs Qdrant 1.19.2. */
+    public data class MatchSubstring(public val substring: String) : FieldMatcher
+
     /** Numeric range (`range`). */
     @Serializable
     public data class Range(

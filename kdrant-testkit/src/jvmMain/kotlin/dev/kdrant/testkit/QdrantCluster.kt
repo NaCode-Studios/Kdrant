@@ -1,11 +1,13 @@
 package dev.kdrant.testkit
 
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.testcontainers.DockerClientFactory
 import org.testcontainers.containers.Network
 import org.testcontainers.qdrant.QdrantContainer
 import java.io.Closeable
 
 /**
- * A two-node Qdrant cluster in Docker, so the states an operator meets can be reached from a test.
+ * A two-node Qdrant cluster, so the states an operator meets can be reached from a test.
  *
  * The sharding tests that came before this asserted request bodies against a mock, which proves the
  * client can *ask* about a cluster and says nothing about what it does when one is unwell. Every
@@ -13,27 +15,49 @@ import java.io.Closeable
  * before it can become unreachable.
  *
  * Consensus is why the two nodes are not symmetric. The first is the bootstrap peer and the second
- * joins it by its network alias, which only resolves inside the shared Docker network — so the peer
- * URIs are internal names while the client talks to the mapped ports from outside.
+ * joins it. In Docker it joins by a network alias, which only resolves inside the shared network, so
+ * the peer URIs are internal names while the client talks to the mapped ports from outside. As two
+ * processes they are both on loopback and the URIs are plain addresses.
  *
- * Closing it stops both nodes and removes the network. [Closeable] rather than `AutoCloseable` so a
- * JUnit `@AfterAll` can use it either way.
+ * Closing it stops both nodes and removes what they left behind.
  */
-public class QdrantCluster(
-    image: String = System.getenv("QDRANT_IMAGE") ?: DEFAULT_IMAGE,
-) : Closeable {
+public interface QdrantCluster : Closeable {
+    /** Host of the first node, as reachable from the test process. */
+    public val host: String
 
+    /** REST port of the first node, as reachable from the test process. */
+    public val restPort: Int
+
+    /** gRPC port of the first node, as reachable from the test process. */
+    public val grpcPort: Int
+
+    /** Stops the second node without removing it, leaving any shard that lived only there unreachable. */
+    public fun stopSecond()
+
+    public companion object {
+        /** Starts both nodes, or skips the calling test when this machine has no way to run them. */
+        public fun startOrSkip(image: String = QdrantServer.image): QdrantCluster {
+            val binary = QdrantBinary.find(image)
+            if (binary != null) return ProcessCluster(binary).start()
+            assumeTrue(
+                DockerClientFactory.instance().isDockerAvailable,
+                "Neither Docker nor a Qdrant binary for $image is available; skipping",
+            )
+            return ContainerCluster(image).start()
+        }
+    }
+}
+
+private class ContainerCluster(image: String) : QdrantCluster {
     private val network: Network = Network.newNetwork()
 
-    /** The bootstrap peer. Every client in these tests talks to this one unless a test says otherwise. */
-    public val first: QdrantContainer = QdrantContainer(image)
+    private val first: QdrantContainer = QdrantContainer(image)
         .withNetwork(network)
         .withNetworkAliases(FIRST_ALIAS)
         .withEnv("QDRANT__CLUSTER__ENABLED", "true")
         .withCommand("./qdrant", "--uri", "http://$FIRST_ALIAS:6335")
 
-    /** The joining peer. Stopping this one is how a shard loses its only replica. */
-    public val second: QdrantContainer = QdrantContainer(image)
+    private val second: QdrantContainer = QdrantContainer(image)
         .withNetwork(network)
         .withNetworkAliases(SECOND_ALIAS)
         .withEnv("QDRANT__CLUSTER__ENABLED", "true")
@@ -45,30 +69,23 @@ public class QdrantCluster(
             "http://$SECOND_ALIAS:6335",
         )
 
-    /** Starts both nodes, in order: the second cannot join a peer that is not listening yet. */
-    public fun start(): QdrantCluster {
+    /** In order: the second cannot join a peer that is not listening yet. */
+    fun start(): ContainerCluster {
         first.start()
         second.start()
         return this
     }
 
-    /** REST port of [first], as reachable from the test process. */
-    public val restPort: Int get() = first.getMappedPort(REST_PORT)
-
-    /** gRPC port of [first], as reachable from the test process. */
-    public val grpcPort: Int get() = first.grpcPort
-
-    /** Host of [first], as reachable from the test process. */
-    public val host: String get() = first.host
+    override val host: String get() = first.host
+    override val restPort: Int get() = first.getMappedPort(REST_PORT)
+    override val grpcPort: Int get() = first.grpcPort
 
     /**
-     * Stops [second] without removing it, leaving any shard that lived only there unreachable.
-     *
      * Stopping rather than pausing: a paused container still holds its TCP connections open, so the
      * surviving peer waits on them instead of deciding the node is gone, and the test would measure a
      * timeout rather than the behaviour it came for.
      */
-    public fun stopSecond() {
+    override fun stopSecond() {
         if (second.isRunning) second.stop()
     }
 
@@ -78,11 +95,58 @@ public class QdrantCluster(
         runCatching { network.close() }
     }
 
-    public companion object {
-        /** Pinned to the same image the rest of the suite runs against; `QDRANT_IMAGE` overrides it. */
-        public const val DEFAULT_IMAGE: String = "qdrant/qdrant:v1.19.1"
-        private const val FIRST_ALIAS = "qdrant-1"
-        private const val SECOND_ALIAS = "qdrant-2"
-        private const val REST_PORT = 6333
+    private companion object {
+        const val FIRST_ALIAS = "qdrant-1"
+        const val SECOND_ALIAS = "qdrant-2"
+        const val REST_PORT = 6333
     }
+}
+
+private class ProcessCluster(binary: java.io.File) : QdrantCluster {
+    private val firstPeer = QdrantProcess.freePort()
+    private val secondPeer = QdrantProcess.freePort()
+
+    private val first = QdrantProcess(
+        binary,
+        environment = peer(firstPeer),
+        arguments = listOf("--uri", "http://127.0.0.1:$firstPeer"),
+    )
+
+    private val second = QdrantProcess(
+        binary,
+        environment = peer(secondPeer),
+        arguments = listOf(
+            "--bootstrap",
+            "http://127.0.0.1:$firstPeer",
+            "--uri",
+            "http://127.0.0.1:$secondPeer",
+        ),
+    )
+
+    fun start(): ProcessCluster {
+        try {
+            first.start()
+            second.start()
+        } catch (e: IllegalStateException) {
+            close()
+            throw e
+        }
+        return this
+    }
+
+    override val host: String get() = first.host
+    override val restPort: Int get() = first.restPort
+    override val grpcPort: Int get() = first.grpcPort
+
+    override fun stopSecond() = second.stop()
+
+    override fun close() {
+        runCatching { second.close() }
+        runCatching { first.close() }
+    }
+
+    private fun peer(port: Int) = mapOf(
+        "QDRANT__CLUSTER__ENABLED" to "true",
+        "QDRANT__CLUSTER__P2P__PORT" to port.toString(),
+    )
 }

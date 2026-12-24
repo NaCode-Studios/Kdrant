@@ -1,0 +1,262 @@
+{
+    "run": "https://github.com/NaCode-Studios/Kdrant/actions/runs/51583325567",
+    "commit": "950587c1cdb04385fa7b214f2f8f8b5a2fd0ce38",
+    "qdrant": "qdrant/qdrant:v1.21.0",
+    "p50": {
+        "KdrantBenchmark.searchTopTen": {
+            "ms": 0.7429,
+            "perMachine": [
+                0.77,
+                0.9247,
+                0.5509,
+                0.7178,
+                0.5581,
+                0.768,
+                0.5499,
+                0.6984,
+                1.0772,
+                0.9738
+            ]
+        },
+        "KdrantBenchmark.upsertSinglePoint": {
+            "ms": 0.91545,
+            "perMachine": [
+                0.8755,
+                1.1817,
+                0.7956,
+                0.9882,
+                0.8929,
+                0.8714,
+                0.812,
+                0.938,
+                1.4397,
+                1.2411
+            ]
+        },
+        "MultiTenancyBenchmark.searchOneTenantWithPlainIndex": {
+            "ms": 0.7593000000000001,
+            "perMachine": [
+                0.766,
+                0.9615,
+                0.5755,
+                0.7547,
+                0.5714,
+                0.7639,
+                0.6164,
+                0.7229,
+                1.0793,
+                1.0035
+            ]
+        },
+        "MultiTenancyBenchmark.searchOneTenantWithTenantIndex": {
+            "ms": 0.75725,
+            "perMachine": [
+                0.7608,
+                0.9585,
+                0.5519,
+                0.7537,
+                0.5734,
+                0.7649,
+                0.641,
+                0.7219,
+                1.0916,
+                1.0148
+            ]
+        },
+        "MultiTenancyBenchmark.searchUnfiltered": {
+            "ms": 1.1049,
+            "perMachine": [
+                1.1325,
+                1.2513,
+                0.7393,
+                1.1203,
+                0.7496,
+                1.0752,
+                1.0895,
+                0.9708,
+                1.5585,
+                1.3681
+            ]
+        },
+        "OfficialClientComparisonBenchmark.kdrantGrpcScroll": {
+            "ms": 5.845000000000001,
+            "perMachine": [
+                5.7999,
+                7.1188,
+                4.055,
+                6.7338,
+                4.7268,
+                5.8737,
+                5.1692,
+                5.8163,
+                8.2739,
+                7.7906
+            ]
+        },
+        "OfficialClientComparisonBenchmark.kdrantGrpcSearch": {
+            "ms": 0.5033000000000001,
+            "perMachine": [
+                0.5053,
+                0.6113,
+                0.3256,
+                0.5038,
+                0.3528,
+                0.5028,
+                0.3799,
+                0.4792,
+                0.6789,
+                0.6349
+            ]
+        },
+        "OfficialClientComparisonBenchmark.kdrantGrpcSearchBatch": {
+            "ms": 1.024,
+            "perMachine": [
+                0.9523,
+                1.1633,
+                0.7496,
+                1.1428,
+                0.7731,
+                0.9503,
+                0.8233,
+                1.0957,
+                1.3701,
+                1.2104
+            ]
+        },
+        "OfficialClientComparisonBenchmark.kdrantGrpcUpsertBatch": {
+            "ms": 10.5923,
+            "perMachine": [
+                6.8403,
+                10.4858,
+                8.7327,
+                11.6818,
+                14.0247,
+                7.0861,
+                10.3711,
+                12.0095,
+                11.6163,
+                10.6988
+            ]
+        },
+        "OfficialClientComparisonBenchmark.kdrantScroll": {
+            "ms": 8.1756,
+            "perMachine": [
+                8.1428,
+                10.5185,
+                6.1112,
+                9.2078,
+                6.4389,
+                8.1592,
+                6.8403,
+                8.192,
+                12.1569,
+                11.0592
+            ]
+        },
+        "OfficialClientComparisonBenchmark.kdrantSearch": {
+            "ms": 0.72035,
+            "perMachine": [
+                0.7455,
+                0.8817,
+                0.5156,
+                0.6973,
+                0.5356,
+                0.7434,
+                0.5407,
+                0.6707,
+                0.9882,
+                0.9308
+            ]
+        },
+        "OfficialClientComparisonBenchmark.kdrantSearchBatch": {
+            "ms": 1.8739,
+            "perMachine": [
+                1.8801,
+                2.1217,
+                1.3251,
+                1.8698,
+                1.366,
+                1.878,
+                1.4991,
+                1.663,
+                2.3634,
+                2.1545
+            ]
+        },
+        "OfficialClientComparisonBenchmark.kdrantUpsertBatch": {
+            "ms": 34.42275,
+            "perMachine": [
+                31.0313,
+                40.8289,
+                27.0008,
+                35.7171,
+                33.1284,
+                32.6369,
+                30.6381,
+                37.8798,
+                44.8922,
+                40.96
+            ]
+        },
+        "OfficialClientComparisonBenchmark.officialScroll": {
+            "ms": 6.271,
+            "perMachine": [
+                6.1399,
+                7.8561,
+                4.0919,
+                6.6519,
+                4.35,
+                6.144,
+                4.6531,
+                6.398,
+                8.5524,
+                8.0773
+            ]
+        },
+        "OfficialClientComparisonBenchmark.officialSearch": {
+            "ms": 0.43395,
+            "perMachine": [
+                0.4419,
+                0.5335,
+                0.2652,
+                0.426,
+                0.2821,
+                0.4449,
+                0.2913,
+                0.4127,
+                0.5939,
+                0.5591
+            ]
+        },
+        "OfficialClientComparisonBenchmark.officialSearchBatch": {
+            "ms": 0.95435,
+            "perMachine": [
+                0.9533,
+                1.1551,
+                0.6861,
+                0.9902,
+                0.7055,
+                0.9513,
+                0.7578,
+                0.9554,
+                1.2841,
+                1.1899
+            ]
+        },
+        "OfficialClientComparisonBenchmark.officialUpsertBatch": {
+            "ms": 7.6882,
+            "perMachine": [
+                5.3002,
+                7.5203,
+                5.7098,
+                7.9954,
+                10.7643,
+                5.3002,
+                6.6191,
+                10.0434,
+                8.1756,
+                7.8561
+            ]
+        }
+    }
+}

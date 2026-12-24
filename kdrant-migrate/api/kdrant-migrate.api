@@ -1,7 +1,43 @@
+public final class dev/kdrant/migrate/CollectionDeclaration {
+	public static final field Companion Ldev/kdrant/migrate/CollectionDeclaration$Companion;
+	public fun <init> (Ldev/kdrant/model/CreateCollectionRequest;Ljava/util/Map;)V
+	public synthetic fun <init> (Ldev/kdrant/model/CreateCollectionRequest;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getConfig ()Ldev/kdrant/model/CreateCollectionRequest;
+	public final fun getPayloadIndexes ()Ljava/util/Map;
+}
+
+public final class dev/kdrant/migrate/CollectionDeclaration$Companion {
+	public final fun fromJson (Ljava/lang/String;)Ldev/kdrant/migrate/CollectionDeclaration;
+}
+
 public final class dev/kdrant/migrate/CollectionMigrationKt {
 	public static final fun copyUnchanged (Ldev/kdrant/model/Record;)Ldev/kdrant/model/PointStruct;
 	public static final fun migrateCollection (Ldev/kdrant/QdrantClient;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILdev/kdrant/migrate/MigrationCheckpointStore;Ljava/lang/String;Ldev/kdrant/migrate/MigrationVerification;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun migrateCollection$default (Ldev/kdrant/QdrantClient;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILdev/kdrant/migrate/MigrationCheckpointStore;Ljava/lang/String;Ldev/kdrant/migrate/MigrationVerification;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class dev/kdrant/migrate/CollectionPlan {
+	public final fun getChanges ()Ljava/util/List;
+	public final fun getCollection ()Ljava/lang/String;
+	public final fun getDeclaration ()Ldev/kdrant/migrate/CollectionDeclaration;
+	public final fun getDifferences ()Ljava/util/List;
+	public final fun getExists ()Z
+	public final fun getMatches ()Z
+	public final fun getRefusals ()Ljava/util/List;
+	public final fun getUndeclared ()Ljava/util/List;
+}
+
+public final class dev/kdrant/migrate/CollectionPlanKt {
+	public static final fun applyPlan (Ldev/kdrant/QdrantClient;Ldev/kdrant/migrate/CollectionPlan;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun planCollection (Ldev/kdrant/QdrantClient;Ljava/lang/String;Ldev/kdrant/migrate/CollectionDeclaration;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/kdrant/migrate/Difference {
+	public final fun getDeclared ()Lkotlinx/serialization/json/JsonElement;
+	public final fun getLive ()Lkotlinx/serialization/json/JsonElement;
+	public final fun getRefusal ()Ljava/lang/String;
+	public final fun getSetting ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class dev/kdrant/migrate/FileMigrationCheckpointStore : dev/kdrant/migrate/MigrationCheckpointStore {

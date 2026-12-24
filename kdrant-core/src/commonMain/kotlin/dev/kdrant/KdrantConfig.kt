@@ -38,7 +38,8 @@ public annotation class KdrantDsl
  *   transient I/O errors) with exponential backoff + jitter. `0` disables retries.
  * @property retryBaseDelay base delay before the first retry; each subsequent retry backs off
  *   exponentially, capped at [retryMaxDelay]. The server's `Retry-After` is honored when present.
- * @property retryMaxDelay upper bound on a single retry delay.
+ * @property retryMaxDelay upper bound on a single backoff delay. A longer `Retry-After` from the
+ *   server is waited out in full.
  * @property dispatcher dispatcher the client runs on; injectable for tests. The default is
  *   platform-dependent, see [ioDispatcher].
  */
@@ -72,6 +73,8 @@ public class KdrantConfig(
                 "Set useTls = true, point the client at a loopback address, or drop the credential for " +
                 "an unauthenticated node."
         }
+        requireSendable("apiKey", apiKey)
+        requireSendable("bearerToken", bearerToken)
         connectTimeout?.let { require(it.isPositive()) { "connectTimeout must be positive, was $it" } }
         socketTimeout?.let { require(it.isPositive()) { "socketTimeout must be positive, was $it" } }
         require(maxRetries >= 0) { "maxRetries must be >= 0, was $maxRetries" }
@@ -93,6 +96,18 @@ public class KdrantConfig(
             "connectTimeout=$connectTimeout, " +
             "socketTimeout=$socketTimeout, maxRetries=$maxRetries, " +
             "retryBaseDelay=$retryBaseDelay, retryMaxDelay=$retryMaxDelay, dispatcher=$dispatcher)"
+}
+
+/**
+ * Refuses a credential no HTTP header can carry, here and without repeating it. The engines refuse one too, in an
+ * exception that quotes the whole value, and an exception is what an application logs.
+ */
+private fun requireSendable(name: String, credential: String?) {
+    val at = credential?.indexOfFirst { it !in ' '..'~' } ?: -1
+    require(at < 0) {
+        "$name has a character at index $at that an HTTP header cannot carry. The usual one is the line break " +
+            "at the end of a file it was read from."
+    }
 }
 
 /**

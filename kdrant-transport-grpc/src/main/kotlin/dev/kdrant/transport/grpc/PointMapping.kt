@@ -4,6 +4,7 @@ import dev.kdrant.model.FacetValue
 import dev.kdrant.model.InferenceInput
 import dev.kdrant.model.PointId
 import dev.kdrant.model.PointStruct
+import dev.kdrant.model.PrefetchScore
 import dev.kdrant.model.Record
 import dev.kdrant.model.ScoredPoint
 import dev.kdrant.model.VectorData
@@ -148,6 +149,7 @@ internal object PointMapping {
         payload = PayloadMapping.toJson(point.payloadMap).takeIf { point.payloadMap.isNotEmpty() },
         vector = if (point.hasVectors()) vectorsToModel(point.vectors) else null,
         orderValue = if (point.hasOrderValue()) orderValueToModel(point.orderValue) else null,
+        shardKey = if (point.hasShardKey()) RequestMapping.shardKeyToModel(point.shardKey) else null,
     )
 
     /**
@@ -178,7 +180,23 @@ internal object PointMapping {
     fun scoredPointToModel(point: Points.ScoredPoint): ScoredPoint = ScoredPoint(
         id = idToModel(point.id),
         score = point.score,
+        version = point.version,
         payload = PayloadMapping.toJson(point.payloadMap).takeIf { point.payloadMap.isNotEmpty() },
         vector = if (point.hasVectors()) vectorsToModel(point.vectors) else null,
+        shardKey = if (point.hasShardKey()) RequestMapping.shardKeyToModel(point.shardKey) else null,
+        orderValue = if (point.hasOrderValue()) orderValueToModel(point.orderValue) else null,
+        prefetch = prefetchScores(point.prefetchList),
     )
+
+    /** A repeated field cannot hold a null, so a prefetch that missed the point arrives with no `kind`. */
+    private fun prefetchScores(results: List<Points.PrefetchResult>): List<PrefetchScore?>? =
+        results.takeIf { it.isNotEmpty() }?.map { result ->
+            when (result.kindCase) {
+                Points.PrefetchResult.KindCase.SCORE ->
+                    PrefetchScore(result.score, prefetchScores(result.prefetchList))
+                Points.PrefetchResult.KindCase.UNSCORED ->
+                    PrefetchScore(null, prefetchScores(result.prefetchList))
+                Points.PrefetchResult.KindCase.KIND_NOT_SET, null -> null
+            }
+        }
 }

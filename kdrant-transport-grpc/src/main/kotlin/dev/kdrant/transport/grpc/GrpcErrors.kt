@@ -5,6 +5,7 @@ package dev.kdrant.transport.grpc
 import dev.kdrant.KdrantException
 import dev.kdrant.internal.DegradedState
 import dev.kdrant.internal.InternalKdrantApi
+import dev.kdrant.internal.namesSomethingElseMissing
 import io.grpc.Status
 import io.grpc.StatusException
 import io.grpc.StatusRuntimeException
@@ -81,7 +82,7 @@ internal object GrpcErrors {
     }
 
     private fun notFound(collection: String?, message: String): KdrantException =
-        if (collection != null) {
+        if (collection != null && !namesSomethingElseMissing(message)) {
             KdrantException.CollectionNotFound(collection, message)
         } else {
             KdrantException.InvalidRequest(message.ifBlank { "Not found" })

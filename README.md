@@ -10,7 +10,7 @@
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.nacode-studios/kdrant-core?label=Maven%20Central&labelColor=0B0E17&color=7F52FF)](https://central.sonatype.com/artifact/io.github.nacode-studios/kdrant-core)
 [![License](https://img.shields.io/badge/license-Apache%202.0-232B45?labelColor=0B0E17)](LICENSE)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white&labelColor=0B0E17)](https://kotlinlang.org)
-[![API docs](https://img.shields.io/badge/API%20docs-Dokka-232B45?labelColor=0B0E17)](https://nacode-studios.github.io/Kdrant/)
+[![API docs](https://img.shields.io/badge/API%20docs-Dokka-232B45?labelColor=0B0E17)](https://nacode-studios.github.io/Kdrant/latest/)
 [![Website](https://img.shields.io/badge/website-nacodestudios.it-232B45?labelColor=0B0E17)](https://nacodestudios.it/en/project/kdrant)
 [![Awesome Kotlin](https://kotlin.link/awesome-kotlin.svg)](https://github.com/Heapy/awesome-kotlin)
 
@@ -50,11 +50,12 @@ configured, Kdrant can send the text and the model name and let the server produ
 > **See it end to end.** [`example-rag`](example-rag/) is a small runnable Retrieval-Augmented-Generation
 > service (ingest, embed, store, retrieve) built on Kdrant, with a `docker-compose` for Qdrant.
 
-> **Status — `2.3`, stable.** Both engines cover Qdrant's API through 1.19: collections, points, the
-> modern `/points/query` search including hybrid fusion, sparse and multi-vectors, prefix matching,
-> relevance feedback and sliced scrolls, memory tiers and 4-bit storage, scroll, payload and vector
-> management, aliases, snapshots, quotas, cluster and sharding. Which Qdrant that is, is one fact the
-> build checks rather than a claim. The public API is stable under SemVer and tracked per target; see
+> **Status — `2.3`, stable.** Both engines cover Qdrant's API through 1.21. Which Qdrant that is, is one
+> fact the build checks rather than a claim, and so is what "cover" means: every operation and request
+> field in Qdrant's own definitions is either sent by a test or
+> [listed as left out, with the reason](kdrant-transport-rest/src/jvmTest/resources/qdrant-openapi-excluded.txt).
+> This page describes `main`, and what `2.3.0` does not have yet is under
+> [Unreleased](CHANGELOG.md#unreleased). The public API is stable under SemVer and tracked per target; see
 > [STABILITY.md](STABILITY.md). The plan is on the
 > [board](https://github.com/orgs/NaCode-Studios/projects/4).
 
@@ -63,9 +64,9 @@ configured, Kdrant can send the text and the model name and let the server produ
 **Every operation is a `suspend` function or a `Flow`.** Cancellation and timeouts are cooperative and
 `CancellationException` always propagates, so a request abandoned by a caller is a request that stops.
 
-**The default engine costs no gRPC stack.** REST on Ktor and kotlinx-serialization adds roughly 3 to 5 MB;
-protobuf, Netty and grpc-java reach your classpath only if you ask for `kdrant-transport-grpc` by name,
-and a build that does not ask is checked on every commit rather than trusted.
+**The default engine costs no gRPC stack.** It is REST on Ktor and kotlinx-serialization. Protobuf, Netty
+and grpc-java reach your classpath only if you ask for `kdrant-transport-grpc` by name, and every build
+checks that they did not. What the two stacks weigh is in the table below, measured.
 
 **Failures are a sealed hierarchy you can handle exhaustively**, identically over either engine, and
 every one of them says whether the same request could succeed later. A degraded cluster reports itself
@@ -77,40 +78,36 @@ per engine, and why the same code sends a request from iOS, Linux and Windows as
 
 ### Compared with the official client
 
-Dependency stacks verified against `io.qdrant:client:1.18.3`.
+Compared with `io.qdrant:client:1.21.0`. The classpath row is written by
+`./gradlew :benchmarks:updateFootprint`, which resolves both and adds up the jars, and every build fails if
+either has moved by more than 5% since.
 
 | | Kdrant (`kdrant-transport-rest`) | Official `io.qdrant:client` |
 | --- | --- | --- |
-| Wire protocol | REST/HTTP over Ktor CIO | gRPC (HTTP/2) |
-| Heavy dependencies | none, pure Kotlin (Ktor + kotlinx) | `grpc-netty-shaded` (bundled Netty), `grpc-protobuf`/`grpc-stub`, `protobuf-java`, Guava, slf4j |
-| Approximate added footprint | 3 to 5 MB | 15 to 20 MB of transitive jars, shaded Netty about 9 MB alone |
+| Wire protocol | REST/HTTP over Ktor and OkHttp | gRPC (HTTP/2) |
+| Heavy dependencies | none: Ktor, kotlinx and OkHttp, all Kotlin | `grpc-netty-shaded` (bundled Netty), `grpc-protobuf`/`grpc-stub`, `protobuf-java`, Guava, slf4j |
+| Runtime classpath, the client included | <!-- footprint:kdrant --> 10.8 MB in 26 jars, 3.4 MB of it the Kotlin standard library and coroutines | <!-- footprint:official --> 24.6 MB in 23 jars, 10.9 MB of it shaded Netty |
 | API style | `suspend` functions and `Flow`, type-safe DSL | `ListenableFuture<T>`, protobuf builders |
 | Models | `kotlinx-serialization` data classes | generated protobuf messages |
-| GraalVM native image | a cold process answers a search in **single-digit milliseconds** from a 42 MB static binary, measured and bounded on every push | needs gRPC, Netty and protobuf native configuration you write and maintain |
+| GraalVM native image | a cold process answers a search in **about 12 ms** from a 57 MB binary, both measured and bounded on every push | needs gRPC, Netty and protobuf native configuration you write and maintain |
 
 That last row is a CI job rather than an adjective: [`native-image`](.github/workflows/ci.yml) compiles
 [`example-native-image`](example-native-image/) with `--no-fallback` and makes it search a real Qdrant
 on every change, so the day a dependency starts reflecting, the build fails instead of the sentence
 quietly becoming false. The same job fails if that search crosses a ceiling, which
 is what keeps the figure beside it from drifting. The ceiling is loose because the runner is shared, and
-the span is narrow on purpose: the collection is seeded before the binary starts, so the clock covers
-process start, client construction and one round trip rather than a collection being built. That
-narrowing is also why the figure fell. It used to read 37 ms, and most of that was the server creating a
-collection and making a write durable inside a span this table was calling a cold start. Nothing is required of you:
-`kdrant-transport-rest` ships the one reflection registration kotlinx-serialization needs, generated
-from its own classes rather than written by hand.
+the clock covers process start, client construction and one round trip: the collection is seeded before
+the binary starts. Nothing is required of you.
 
-That table is about footprint. The speed question has an answer too, and it is measured rather than
-argued: [`benchmarks/README.md`](benchmarks/README.md#the-results) runs both clients and both of Kdrant's
-engines against the same server in the same JVM.
+That table is about footprint. Speed is measured too: [`benchmarks/README.md`](benchmarks/README.md#the-results)
+runs both clients and both of Kdrant's engines against the same server, on ten machines.
 
-**Kdrant over REST is slower than the official client on every operation, by 2.5x on a single search and
-9.3x on a 500-point upsert. Over Kdrant's own gRPC engine that gap collapses to between 8% and 30%.** So
-what a comparison of the two defaults measures is HTTP and JSON against protobuf, not a Kotlin client
-against a Java one, and the suspending functions and typed DSL cost nothing detectable. If a hot path is
-latency-sensitive, `kdrant-transport-grpc` is the same `QdrantClient` behind the same API and the choice
-between libraries stops being about speed. For typical RAG and embedding-search workloads, REST trades
-those milliseconds for a fraction of the footprint.
+**Kdrant over REST is slower than the official client: 1.7x on a single search and 5x on a 500-point
+upsert. Over Kdrant's own gRPC engine the search is 15% slower, that upsert 38%, and a full scroll is a
+draw.** So most of what separates the two defaults is JSON against protobuf. If a hot path is
+latency-sensitive or an ingest is large, `kdrant-transport-grpc` is the same `QdrantClient` behind the same
+API. For typical RAG and embedding-search workloads, REST trades those milliseconds for a fraction of the
+footprint.
 
 ## Installation
 
@@ -118,7 +115,7 @@ Requires JDK 17+. Artifacts are on Maven Central under `io.github.nacode-studios
 
 ```kotlin
 dependencies {
-    implementation("io.github.nacode-studios:kdrant-transport-rest:2.2.0")
+    implementation("io.github.nacode-studios:kdrant-transport-rest:2.3.0")
 }
 ```
 
@@ -146,13 +143,16 @@ Everything below is optional and additive.
 | `kdrant-koog` | A [Koog](https://github.com/JetBrains/koog) document storage where Qdrant runs the search instead of the agent scoring in memory. |
 | `kdrant-micrometer` | A timer per operation, over either engine, tagged by the operation rather than by a URL. |
 | `kdrant-otel` | One OpenTelemetry client span per operation, over either engine, carrying no payload or vector data. |
-| `kdrant-migrate` | Re-embed a collection into a new one, resume after an interruption, verify, and move the alias only once the verification passed. |
+| `kdrant-migrate` | Compare a collection with the file that declares it and apply what can change in place. Re-embed one into another, verify, and move the alias only once the verification passed. |
+| `kdrant-inmemory` | A client with no server behind it, for tests. Multiplatform. |
+| `kdrant-ksp` | Generates the keys of a payload class, so a filter names a property instead of repeating its string. |
 | `kdrant-cli` | A single static binary for the operations that are not requests. Not on Maven Central; the binaries are attached to each [release](https://github.com/NaCode-Studios/Kdrant/releases). |
+| `kdrant-mcp` | An MCP server for agents, as a binary beside the CLI. |
 | `kdrant-bom` | A platform that keeps the versions above aligned. Import it and drop the versions. |
 
 ```kotlin
 dependencies {
-    implementation(platform("io.github.nacode-studios:kdrant-bom:2.2.0"))
+    implementation(platform("io.github.nacode-studios:kdrant-bom:2.3.0"))
     implementation("io.github.nacode-studios:kdrant-transport-rest")
     implementation("io.github.nacode-studios:kdrant-spring-ai")
 }
@@ -170,17 +170,15 @@ val qdrant: QdrantClient =
 ```
 
 Every example below reads the same either way. Two differences matter before you switch. The port is
-6334 rather than 6333, and nothing rewrites it for you. And Qdrant serves sixteen operations over HTTP
-only: telemetry, Prometheus metrics, the two issues calls, the two quota calls, snapshot recovery, the
-snapshot and storage-snapshot transfers, and the six shard-scope snapshot operations. The gRPC engine
-refuses each of
-them by name rather than degrading quietly.
+6334 rather than 6333, and nothing rewrites it for you. And Qdrant serves part of its API over HTTP only:
+administering a node or a cluster, and recovering or transferring snapshots. The gRPC engine refuses each
+of those operations by name, and [STABILITY.md](STABILITY.md#what-counts-as-public-api) lists them.
 
 ### Platforms
 
-`kdrant-core`, `kdrant-transport-rest` and `kdrant-migrate` publish one artifact per target: the JVM,
-`iosArm64`, `iosSimulatorArm64`, `iosX64`, `macosArm64`, `macosX64`, `linuxArm64`, `linuxX64` and
-`mingwX64`. An iOS or Linux application depends on the same coordinate a JVM one does, and a Gradle
+`kdrant-core`, `kdrant-transport-rest`, `kdrant-migrate` and `kdrant-inmemory` publish one artifact per
+target: the JVM, `iosArm64`, `iosSimulatorArm64`, `iosX64`, `macosArm64`, `macosX64`, `linuxArm64`,
+`linuxX64` and `mingwX64`. An iOS or Linux application depends on the same coordinate a JVM one does, and a Gradle
 build resolves the right variant with no change. A Maven build names the artifact directly and wants
 the `-jvm` one: `kdrant-core-jvm`, `kdrant-transport-rest-jvm`.
 
@@ -189,19 +187,19 @@ NSURLSession, so App Transport Security applies and a plaintext `http://` Qdrant
 platform before Kdrant sees the request. On Linux the engine is Curl, which links against the system
 libcurl, present on every mainstream distribution and worth checking in a slim container image.
 
-One more thing this list invites a reader to conclude, and it is worth stating rather than leaving to
-be worked out. Kdrant is a client. It talks to a Qdrant over a network, and it never holds an index
-itself. The three facts above point the other way: `linuxArm64` is a published target, the GraalVM
-image answers its first search in tens of milliseconds in 42 MB, and `kdrant-cli` is a static binary of
-5.7 MB on macOS arm64, 6.8 on Windows and 14.1 on Linux x64. Together they say this runs well on small
-hardware, which is true, and they can be read as saying it runs there *as* the vector database, which it
-does not.
+Android takes the same coordinate and gets the JVM artifact, from Android 7 (API 24) up. R8 needs no rules
+from you. Three settings do need saying: `compileSdk` 37, which OkHttp asks for, `compileOptions` at Java 17,
+because Kdrant's reified functions are compiled into your code, and Kotlin 2.3 or newer, which AGP 9.5 does
+not bring by itself. [`example-android`](example-android/) sets all three, is shrunk in full mode, and runs on
+an emulator on every push. A plaintext `http://` Qdrant is refused there too, until your network security
+configuration allows its host.
 
-The line worth drawing is between the gateway and the device. An ARM box, a container or a small
-appliance that queries a Qdrant running elsewhere is exactly what those three facts are for. A robot, a
-kiosk or a handset that has to answer with no network is a different architecture, and the answer there
-is [Qdrant Edge](https://qdrant.tech/documentation/edge/), which runs the engine in-process and
-offline. Reach for that, not for this.
+Kdrant is a client. It runs well on small hardware, an ARM gateway or a container that queries a Qdrant
+elsewhere, and it never holds an index itself. A robot, a kiosk or a handset that has to answer with no
+network wants [Qdrant Edge](https://qdrant.tech/documentation/edge/), which runs the engine in-process.
+
+Java can call it too, through the bridges kotlinx-coroutines ships. [`example-java`](example-java/) does,
+and [STABILITY.md](STABILITY.md#java-interoperability) says what does not carry over.
 
 There is no Kotlin/JS target, and that is a decision rather than a gap. A browser cannot reach a Qdrant
 without CORS on the server, a Qdrant reachable from a browser is reachable from anyone who opens the
@@ -215,29 +213,39 @@ The contract both engines are held to runs against the four most recent Qdrant m
 published whichever way it goes. It does not all go one way.
 
 <!-- qdrant-matrix:start -->
-| Qdrant | The shared client contract |
-| --- | --- |
-| `v1.19.1` | **46/46 pass** |
-| `v1.18.3` | 42/46 pass — `a prefix filter is correct with and without the index that serves it` fails; `four sliced scrolls read every point exactly once, repeatably` fails; `4-bit storage and a memory tier per component round-trip` fails; `a collection's replication and payload placement can change after it exists` fails |
-| `v1.17.1` | 41/46 pass — `a prefix filter is correct with and without the index that serves it` fails; `four sliced scrolls read every point exactly once, repeatably` fails; `4-bit storage and a memory tier per component round-trip` fails; `a collection's replication and payload placement can change after it exists` fails; `the quantization families a collection can be created with are accepted` fails |
-| `v1.16.3` | 40/46 pass — `a prefix filter is correct with and without the index that serves it` fails; `relevance feedback reranks the query it was given` fails; `four sliced scrolls read every point exactly once, repeatably` fails; `4-bit storage and a memory tier per component round-trip` fails; `a collection's replication and payload placement can change after it exists` fails; `the quantization families a collection can be created with are accepted` fails |
+| The shared client contract | `v1.21.0` | `v1.20.4` | `v1.19.2` | `v1.18.3` |
+| --- | :---: | :---: | :---: | :---: |
+| **Behaviours that pass** | **81/81** | **79/81** | **70/81** | **63/81** |
+| indexing algorithm, indexing effort and rescoring strategy are kept and can change | yes | no | no | no |
+| a fused hit carries the score each prefetch gave it | yes | no | no | no |
+| a field scored by BM25 ranks the text that says most about the words asked for | yes | yes | no | no |
+| 8-bit and 16-bit turbo storage are kept, and answer | yes | yes | no | no |
+| a nested index matches one element of an array, not two halves of two | yes | yes | no | no |
+| the code tokenizer finds a word inside an identifier | yes | yes | no | no |
+| a collection says when it was created and where its id tracker lives | yes | yes | no | no |
+| a sparse query cut to its heaviest dimensions ignores the others | yes | yes | no | no |
+| a weighted fusion by score follows its weights | yes | yes | no | no |
+| one failed search of a batch leaves the others their results | yes | yes | no | no |
+| a collection that requires a tenant filter refuses a search without one | yes | yes | no | no |
+| a prefix filter is correct with and without the index that serves it | yes | yes | yes | no |
+| four sliced scrolls read every point exactly once, repeatably | yes | yes | yes | no |
+| 4-bit storage and a memory tier per component round-trip | yes | yes | yes | no |
+| a collection's replication and payload placement can change after it exists | yes | yes | yes | no |
+| a substring filter is correct with and without an index | yes | yes | yes | no |
+| a prefix is served by an index built for prefixes, and a substring by none | yes | yes | yes | no |
+| a condition finds the same points whatever shape the payload has | yes | yes | yes | no |
+<!-- qdrant-matrix:end -->
 
-
-Written by `QdrantVersionMatrixIntegrationTest` from
-[run 34693421161](https://github.com/NaCode-Studios/Kdrant/actions/runs/34693421161). Re-measure it by
-dispatching the [`CI` workflow](.github/workflows/ci.yml), or locally with Docker and
+`QdrantVersionMatrixIntegrationTest` writes this table. Measure it again by dispatching the
+[`CI` workflow](.github/workflows/ci.yml), or locally with Docker and
 `KDRANT_UPDATE_COMPAT=1 ./gradlew :kdrant-transport-rest:jvmTest --rerun --tests '*QdrantVersionMatrix*'`.
 
-**What the failing cells say.** Each one names a feature the server does not have, which is the table doing
-its job rather than a defect. Four need Qdrant 1.19: prefix matching, sliced scrolls, memory tiers with
-4-bit storage, and changing a collection's placement after it exists. The quantization case needs 1.18,
-because TurboQuant arrived there; product quantization is much older and is not what fails. Relevance
-feedback needs 1.17.
+A "no" is a feature that server does not have, with one exception. Up to 1.18 a `values_count` condition
+skipped a point without the field at all, and from 1.19 a missing field counts as zero values, so the same
+filter finds other points. That is the row about the shape of a payload.
 
-Everything else passes on all four: the whole of collections, points, search including hybrid fusion, sparse
-and multi-vectors, scroll, payload and vector management, aliases, snapshots, cluster and sharding. So the
-answer to "we are on 1.17, can we use this" is yes, without the features 1.17 does not serve.
-<!-- qdrant-matrix:end -->
+An older Qdrant also answers `ok` to a setting it has never heard of. If you set something newer than your
+server, read the collection back; `applyPlan`, [below](#keeping-a-collection-as-declared), does.
 
 ## Usage
 
@@ -264,8 +272,8 @@ val qdrant = Kdrant(host = "qdrant.internal", port = 6333) {
 }
 ```
 
-Every target honours `TrustAnchors.System`. The JVM honours all three; Linux honours a PEM bundle;
-on iOS, macOS and Windows the trust store belongs to the platform, so a private CA goes into the
+Every target honours `TrustAnchors.System`. The JVM honours all three, over REST and gRPC; Linux honours a
+PEM bundle; on iOS, macOS and Windows the trust store belongs to the platform, so a private CA goes into the
 keychain or the machine store and Kdrant refuses the configuration rather than falling back to system
 trust and looking like it complied. `TrustAnchors` names the store each engine reads, and says why each
 empty cell is empty: Windows has no per-handle root override and never will, Linux cannot pin until
@@ -308,6 +316,30 @@ Two of those decide whether a query works rather than how fast it is. A `matchPh
 nothing unless the text index was built with `phraseMatching = true`, and a multi-tenant collection is
 only laid out per tenant if its tenant field says `isTenant = true`. `onDisk` is the difference between
 an index that has to fit in RAM and one that does not.
+
+A filter on a field with no index, or with an index of the wrong kind, returns the right points and reads
+all of them to do it. `indexGaps` names those conditions, and it is made for a test over the filters you
+really send:
+
+```kotlin
+assertEquals(emptyList(), qdrant.indexGaps("articles") { must { "lang" eq "en"; "year" gte 2024 } })
+// 'year' is filtered by range and has no index. It needs an integer index that serves ranges or a float index.
+```
+
+### Keeping a collection as declared
+
+`kdrant-migrate` compares a collection with a file that says what it should be: the JSON body Qdrant takes
+to create one, plus its payload indexes.
+
+```kotlin
+val plan = qdrant.planCollection("articles", CollectionDeclaration.fromJson(file.readText()))
+plan.differences.forEach(::println)          // hnsw_config.m: 16 -> 32
+val after = qdrant.applyPlan(plan)           // changes what Qdrant can change in place, and reads it back
+check(after.matches) { after.differences }
+```
+
+What would need the points copied or embedded again is refused with the reason, and what the file does not
+mention is reported and never removed. `kdrant plan` and `kdrant apply` do the same from a shell.
 
 ### Upserting points
 
@@ -387,9 +419,28 @@ val query = filter {
 }
 ```
 
-Supported conditions include exact, any, except and full-text match, numeric and datetime ranges,
+Supported conditions include exact, any, except, prefix, substring and full-text match, numeric and
+datetime ranges, slices of the id space,
 `values_count`, geo bounding-box, radius and polygon, `is_empty` and `is_null`, `has_id`, `has_vector`,
 per-element `nested` filters, and recursive `filter { }` sub-groups.
+
+A string key keeps compiling after the property it named was renamed. With `kdrant-ksp`, the class that is
+the payload supplies its own keys:
+
+```kotlin
+@Serializable
+@TypedPayload
+data class Article(
+    @Indexed val lang: String,
+    @Indexed @SerialName("published_at") val publishedAt: Instant,
+)
+
+qdrant.createPayloadIndexes("articles", ArticleKeys)
+val recent = filter { must { ArticleKeys.lang eq "en"; ArticleKeys.publishedAt gte lastMonth } }
+```
+
+A condition the property's type cannot meet, such as a range over a `String`, does not compile either.
+[`example-typed-payload`](example-typed-payload/) has the build, for one target or for all nine.
 
 ### Searching
 
@@ -403,11 +454,15 @@ val hits: List<ScoredPoint> = qdrant.search("articles") {
 }
 ```
 
-Decode each hit's payload straight into your own type with `searchAs`, or `payloadAs` on a single hit:
+Decode each hit's payload straight into your own type with `searchAs`, or `payloadAs` on a single hit.
+`payloadFrom` goes the other way:
 
 ```kotlin
 @Serializable data class Article(val title: String, val lang: String)
 
+qdrant.upsert("articles") {
+    point(1) { vector(embedding); payload(payloadFrom(Article("Coroutines", "en"))) }
+}
 val articles: List<Hit<Article>> = qdrant.searchAs<Article>("articles") {
     query(queryVector); limit = 5
 }
@@ -427,6 +482,21 @@ val hits = qdrant.search("articles") {
 Declare the two with `namedVector(...)` and `sparseVector("keywords") { modifier = Modifier.IDF }` and
 that is dense plus keyword hybrid search. You can also query by a stored point's vector
 (`query(PointId.num(1))`), `orderBy("field")`, `sample()`, or a multi-vector (`queryMulti(...)`).
+
+From Qdrant 1.20, a text index created with `scoring = TextScoring.BM25` ranks points by the words in the
+field itself, with no vector and no model:
+
+```kotlin
+val hits = qdrant.search("articles") { queryText("coroutine cancellation", field = "body"); limit = 10 }
+```
+
+An index is approximate, and `measureRecall` says by how much: it runs your queries through the index and
+again with an exact scan, and reports the share of the true neighbours the index found.
+
+```kotlin
+val report = qdrant.measureRecall("articles", queries, k = 10) { params { hnswEf = 128 } }
+check(report.recall >= 0.95) { report }
+```
 
 ### Scrolling, deleting, counting
 
@@ -458,6 +528,15 @@ val readOnly = Kdrant(host = "qdrant.internal") {
 The two are mutually exclusive, both engines send whichever is set, and a credential over plaintext
 HTTP is refused unless the host is a loopback address. Minting and rotating tokens is Qdrant's job; see
 its [security guide](https://qdrant.tech/documentation/guides/security/).
+
+### Per-request options
+
+A deadline, a read consistency, a write ordering or a shard key belongs to the place a request is made
+from. `withOptions` is a view of the same client that applies them to every call:
+
+```kotlin
+val checkout = qdrant.withOptions(RequestOptions(timeout = 300.milliseconds, consistency = ReadConsistency.Majority))
+```
 
 ### Error handling
 
@@ -501,6 +580,19 @@ ever reaches an attribute or a tag: those are exported to a backend many people 
 point of a filter is often that it names a tenant.
 
 `kdrant-otel` depends on the OpenTelemetry API rather than the SDK, so the exporter stays yours.
+
+### Testing without a server
+
+`KdrantInMemory()` is a `QdrantClient` that keeps its collections in memory:
+
+```kotlin
+val qdrant = KdrantInMemory()
+qdrant.createCollection("docs") { vector { size = 4; distance = Distance.COSINE } }
+```
+
+It runs the same contract suite as the two engines and searches exactly, so an index never changes an
+answer. Snapshots, clusters, strict mode, analysed text and the other things it does not do throw
+`NotInMemoryException`, which names the feature: a test that needs one needs a Qdrant.
 
 ### Migrating a collection to a new embedding
 
@@ -552,19 +644,21 @@ node that is alive and not ready is the state you are usually looking at; `kdran
 scopes any of them to one shard, and `kdrant storage-snapshot` does the whole node, which is what a
 full restore uses. `kdrant --help` prints the flags.
 
+Four commands are made for a pipeline and exit 1 on a bad answer. `kdrant plan` compares a collection with
+the file that declares it, and `kdrant apply` makes the changes. `kdrant check-filter` names the conditions
+of a filter that no payload index can answer. `kdrant recall --min 0.95` measures what the index misses.
+
 It is not a query tool, because Qdrant's own dashboard is better at that and is already running next to
-the server.
+the server. `kdrant search` ranks a field by words, which is a quick way to see that its index works.
 
 Binaries are published for Linux x64, macOS arm64 and Windows x64, each with a SHA-256 file and build
 provenance. Every one of them runs every subcommand against a real Qdrant before it is attached, and
 the same script runs on every push, so a release is the second time the tool has been started rather
 than the first.
 
-There is no Homebrew tap and no Scoop manifest, and that is a decision rather than a gap. Each is a
-small file and a standing obligation to keep a version number in a second place, which is the kind of
-thing that goes stale quietly and then tells somebody the current version is the one from two releases
-ago. A `curl` from the release URL above has no such copy in it. If enough people ask, the tap is worth
-the obligation; until then the download is one line.
+There is no Homebrew tap and no Scoop manifest. Each would keep the version number in a second place, where
+it goes stale quietly, and the `curl` above has no such copy in it. If enough people ask, the tap is worth
+that.
 
 ### An MCP server for agents
 
@@ -581,8 +675,9 @@ macOS and Windows beside the CLI.
 }
 ```
 
-Six read tools are on by default: `list_collections`, `describe_collection`, `search_points`,
-`scroll_points`, `retrieve_points` and `count_points`. `upsert_points` and `delete_points` exist and are off
+Seven read tools are on by default: `list_collections`, `describe_collection`, `search_points`,
+`search_text`, `scroll_points`, `retrieve_points` and `count_points`. `search_text` takes words, so an
+agent can search without a second service to embed them. `upsert_points` and `delete_points` exist and are off
 unless you pass `--allow-writes`, because letting a model write to somebody's index is a different risk
 class from letting it read one. There is no tool that creates or drops a collection.
 
@@ -598,6 +693,7 @@ kdrant-core          QdrantClient, models, DSLs, KdrantException, QdrantTranspor
    |                 no wire-protocol knowledge · JVM + 8 Kotlin/Native targets
    +-- kdrant-transport-rest    Ktor         Kdrant(host)        JVM + 8 native targets
    +-- kdrant-transport-grpc    grpc-kotlin  KdrantGrpc(host)    JVM
+   +-- kdrant-inmemory          no wire      KdrantInMemory()    JVM + 8 native targets
    +-- kdrant-otel              decorator    kdrantTracing(...)  either engine
    +-- kdrant-micrometer        decorator    kdrantMetrics(...)  either engine
 ```
@@ -627,7 +723,8 @@ in [STABILITY.md](STABILITY.md).
 ```
 
 Unit tests need no external services. Integration tests spin up a real Qdrant with
-[Testcontainers](https://testcontainers.com) and are skipped when Docker is unavailable.
+[Testcontainers](https://testcontainers.com), or a Qdrant binary where there is no Docker, and are skipped
+when there is neither. [CONTRIBUTING.md](CONTRIBUTING.md) says where the binary goes.
 
 ## Contributing
 

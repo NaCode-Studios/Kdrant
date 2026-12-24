@@ -7,48 +7,42 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
-import org.testcontainers.DockerClientFactory
-import org.testcontainers.qdrant.QdrantContainer
 
 /**
- * The client contract as JUnit, against a real Qdrant in Docker.
+ * The client contract as JUnit, against a real Qdrant.
  *
  * The behaviours themselves are in [QdrantClientContractSuite], which knows no test framework and
- * compiles for every target `kdrant-core` does. This class is the JVM half: it starts the container,
+ * compiles for every target `kdrant-core` does. This class is the JVM half: it starts the server,
  * builds the client the subclass asks for, and declares one test per behaviour so a failure names
  * itself in the report. A native test binary runs the same suite by walking
  * [QdrantClientContractSuite.cases].
  *
- * Skipped, not failed, when Docker is unavailable.
+ * Skipped, not failed, when there is neither Docker nor a binary: see [QdrantServer].
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public abstract class QdrantClientContract {
 
-    private lateinit var container: QdrantContainer
+    private lateinit var server: QdrantServer
     private lateinit var client: QdrantClient
     private lateinit var suite: QdrantClientContractSuite
 
     /**
-     * Builds the client under test. The container exposes both of Qdrant's ports, so an engine picks
-     * the one it speaks: [QdrantContainer.getGrpcPort], or `getMappedPort(6333)` for REST.
+     * Builds the client under test. The server exposes both of Qdrant's ports, so an engine picks the
+     * one it speaks: [QdrantServer.grpcPort] or [QdrantServer.restPort].
      */
-    protected abstract fun connect(container: QdrantContainer): QdrantClient
+    protected abstract fun connect(server: QdrantServer): QdrantClient
 
     @BeforeAll
     public fun startQdrant() {
-        assumeTrue(
-            DockerClientFactory.instance().isDockerAvailable,
-            "Docker not available; skipping the Qdrant client contract",
-        )
-        container = QdrantContainer(IMAGE).also { it.start() }
-        client = connect(container)
+        server = QdrantServer.startOrSkip()
+        client = connect(server)
         suite = QdrantClientContractSuite(client)
     }
 
     @AfterAll
     public fun stopQdrant() {
         if (::client.isInitialized) client.close()
-        if (::container.isInitialized && container.isRunning) container.close()
+        if (::server.isInitialized) server.close()
     }
 
     // --- Collections -------------------------------------------------------------------------
@@ -278,8 +272,147 @@ public abstract class QdrantClientContract {
     public fun `the quantization families a collection can be created with are accepted`(): Unit =
         runBlocking { suite.quantizationFamiliesAreAccepted() }
 
-    private companion object {
-        /** Overridable so CI can hold every engine to a matrix of Qdrant versions. */
-        val IMAGE: String = System.getenv("QDRANT_IMAGE") ?: "qdrant/qdrant:v1.19.1"
-    }
+    // --- Qdrant 1.20 and 1.21 ----------------------------------------------------------------
+
+    @Test
+    public fun `a field scored by BM25 ranks the text that says most about the words asked for`(): Unit =
+        runBlocking { suite.bm25RanksAPayloadField() }
+
+    @Test
+    public fun `8-bit and 16-bit turbo storage are kept, and answer`(): Unit =
+        runBlocking { suite.turboStorageRoundTrips() }
+
+    @Test
+    public fun `a nested index matches one element of an array, not two halves of two`(): Unit =
+        runBlocking { suite.nestedIndexMatchesWithinAnElement() }
+
+    @Test
+    public fun `the code tokenizer finds a word inside an identifier`(): Unit =
+        runBlocking { suite.codeTokenizerSplitsIdentifiers() }
+
+    @Test
+    public fun `a substring filter is correct with and without an index`(): Unit =
+        runBlocking { suite.substringMatching() }
+
+    @Test
+    public fun `a collection says when it was created and where its id tracker lives`(): Unit =
+        runBlocking { suite.createdAtAndIdTracker() }
+
+    @Test
+    public fun `indexing algorithm, indexing effort and rescoring strategy are kept and can change`(): Unit =
+        runBlocking { suite.indexingChoicesRoundTrip() }
+
+    @Test
+    public fun `a sparse query cut to its heaviest dimensions ignores the others`(): Unit =
+        runBlocking { suite.maxSparseDimsKeepsTheHeaviest() }
+
+    @Test
+    public fun `a fused hit carries the score each prefetch gave it`(): Unit =
+        runBlocking { suite.prefetchScoresComeBack() }
+
+    @Test
+    public fun `a weighted fusion by score follows its weights`(): Unit =
+        runBlocking { suite.weightedFusionByScore() }
+
+    @Test
+    public fun `one failed search of a batch leaves the others their results`(): Unit =
+        runBlocking { suite.oneFailedSearchLeavesTheOthers() }
+
+    @Test
+    public fun `a collection that requires a tenant filter refuses a search without one`(): Unit =
+        runBlocking { suite.tenantFilterIsRequired() }
+
+    // --- Conditions, options and settings --------------------------------------------------------
+
+    @Test
+    public fun `a conditional upsert leaves a point its condition does not hold for as it was`(): Unit =
+        runBlocking { suite.conditionalUpsert() }
+
+    @Test
+    public fun `a conditional vector update leaves the other points as they were`(): Unit =
+        runBlocking { suite.conditionalVectorUpdate() }
+
+    @Test
+    public fun `a read and a write take the consistency, ordering and time they are given`(): Unit =
+        runBlocking { suite.requestOptionsAreAccepted() }
+
+    @Test
+    public fun `every setting a collection is created with can be read back`(): Unit =
+        runBlocking { suite.everySettingReadsBack() }
+
+    @Test
+    public fun `a named vector can be added to a collection that exists, and removed`(): Unit =
+        runBlocking { suite.namedVectorsComeAndGo() }
+
+    @Test
+    public fun `an ACORN search still answers only with what the filter allows`(): Unit =
+        runBlocking { suite.acornKeepsTheFilter() }
+
+    @Test
+    public fun `a payload can be merged under a key, and one key replaced`(): Unit =
+        runBlocking { suite.payloadUnderAKey() }
+
+    @Test
+    public fun `retrieve and search return only the named vectors asked for`(): Unit =
+        runBlocking { suite.onlyTheVectorsAskedFor() }
+
+    @Test
+    public fun `groups come with the point of another collection they belong to`(): Unit =
+        runBlocking { suite.groupsWithLookup() }
+
+    @Test
+    public fun `a deletion can be limited to one vector of the points a filter selects`(): Unit =
+        runBlocking { suite.deleteVectorsByFilter() }
+
+    @Test
+    public fun `a server says which version it runs`(): Unit =
+        runBlocking { suite.serverVersionIsReported() }
+
+    @Test
+    public fun `the conditions named as unindexed are the ones strict mode refuses`(): Unit =
+        runBlocking { suite.indexGapsAgreeWithStrictMode() }
+
+    @Test
+    public fun `a prefix is served by an index built for prefixes, and a substring by none`(): Unit =
+        runBlocking { suite.indexGapsOfPartialMatches() }
+
+    @Test
+    public fun `recall is measured against the exact search`(): Unit =
+        runBlocking { suite.recallAgainstExact() }
+
+    @Test
+    public fun `a condition finds the same points whatever shape the payload has`(): Unit =
+        runBlocking { suite.conditionsOnEveryShape() }
+
+    @Test
+    public fun `an ordered scroll and a facet are refused without an index that serves them`(): Unit =
+        runBlocking { suite.someReadsNeedAnIndex() }
+
+    @Test
+    public fun `a point that is not there is not reported as a missing collection`(): Unit =
+        runBlocking { suite.missingPointIsReportedAsSuch() }
+
+    @Test
+    public fun `a payload is read and changed by the path of a key`(): Unit =
+        runBlocking { suite.payloadPaths() }
+
+    @Test
+    public fun `each distance reports its own score, and a threshold keeps what is better`(): Unit =
+        runBlocking { suite.scoresOfEachDistance() }
+
+    @Test
+    public fun `a fusion scores by place or by score, as its formula says`(): Unit =
+        runBlocking { suite.fusionScores() }
+
+    @Test
+    public fun `a point with a list under the group key is in every group it names`(): Unit =
+        runBlocking { suite.groupsOfAList() }
+
+    @Test
+    public fun `a write that is refused leaves nothing of itself behind`(): Unit =
+        runBlocking { suite.refusedWritesLeaveNothing() }
+
+    @Test
+    public fun `a uuid is one id however it is written`(): Unit =
+        runBlocking { suite.uuidSpellings() }
 }

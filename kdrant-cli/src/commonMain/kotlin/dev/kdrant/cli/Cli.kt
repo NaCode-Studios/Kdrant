@@ -11,8 +11,8 @@ import dev.kdrant.transport.rest.Kdrant
  * filesystem, its environment and its output as parameters so those decisions can be tested without a
  * process, a Qdrant or a terminal.
  *
- * @return the process exit code. `0` for success, `1` for a failure the user can act on, `2` for being
- *   asked to do something that is not a command.
+ * @return the process exit code. `0` for success, `1` for a failure the user can act on or a check that
+ *   answered no, `2` for being asked to do something that is not a command.
  */
 internal suspend fun run(
     argv: List<String>,
@@ -43,6 +43,12 @@ internal suspend fun run(
                 "collections" -> Commands.collections(client, out)
                 "collection" -> Commands.collection(client, arguments, out)
                 "scroll" -> Commands.scroll(client, arguments, out)
+                "search" -> Commands.search(client, arguments, out)
+                // Like health, these two answer a question, and the exit code is the answer.
+                "check-filter" -> return Checks.filter(client, arguments, files, out)
+                "recall" -> return Checks.recall(client, arguments, files, out)
+                "plan" -> return Declarations.plan(client, arguments, files, out)
+                "apply" -> return Declarations.apply(client, arguments, files, out)
                 "snapshot" -> Commands.snapshot(client, arguments, files, out)
                 "storage-snapshot" -> Commands.storageSnapshot(client, arguments, files, out)
                 "migrate" -> Commands.migrate(client, arguments, files, out)

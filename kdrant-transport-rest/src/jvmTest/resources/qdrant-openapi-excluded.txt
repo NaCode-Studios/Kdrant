@@ -1,0 +1,25 @@
+# What Qdrant's HTTP API accepts and Kdrant does not send, with the reason. One `key: reason` per line.
+#
+# Keys are `VERB /path`, `VERB /path?parameter`, `Schema.field` and `Schema=value`, as in the vendored
+# OpenAPI document. An excluded operation takes its parameters with it. QdrantContractTest fails when
+# something new appears upstream that is neither sent nor listed here, and when an entry here stops
+# being true. What Qdrant itself marks deprecated is not counted.
+
+GET /collections/{collection_name}/points/{id}: retrieve sends the ids in one request instead
+
+# Points can also be sent as one list per column. It is the same request in another order.
+PointsBatch.batch: Kdrant sends points as a list of points
+PointsBatch.shard_key: on PointsList, which is the shape Kdrant sends
+PointsBatch.update_filter: on PointsList, which is the shape Kdrant sends
+PointsBatch.update_mode: on PointsList, which is the shape Kdrant sends
+Batch.ids: part of the column-wise shape
+Batch.vectors: part of the column-wise shape
+Batch.payloads: part of the column-wise shape
+
+# Two ways to say one thing, where Kdrant says it the other way.
+BatchErrorMode=fail_batch: the server's default, asked for by leaving the field out
+IdfScope=global: the same as leaving idf out, which is what Kdrant does
+FieldCondition.is_empty: sent as the is_empty condition, which means the same
+FieldCondition.is_null: sent as the is_null condition, which means the same
+CreateShardingKeyOperation.create_sharding_key: sent to the shards endpoint
+DropShardingKeyOperation.drop_sharding_key: sent to the shards endpoint

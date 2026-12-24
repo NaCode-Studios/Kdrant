@@ -1,20 +1,29 @@
 package dev.kdrant.model
 
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /** Vector distance metric. Wire values match Qdrant exactly. */
-@Serializable
+@Serializable(with = DistanceSerializer::class)
 public enum class Distance {
-    @SerialName("Cosine")
     COSINE,
 
-    @SerialName("Dot")
     DOT,
 
-    @SerialName("Euclid")
     EUCLID,
 
-    @SerialName("Manhattan")
     MANHATTAN,
+
+    /** A metric this client version does not recognise. Only ever read, never sent. */
+    UNKNOWN,
 }
+
+internal object DistanceSerializer : OpenEnumSerializer<Distance>(
+    name = "Distance",
+    unknown = Distance.UNKNOWN,
+    wire = mapOf(
+        Distance.COSINE to "Cosine",
+        Distance.DOT to "Dot",
+        Distance.EUCLID to "Euclid",
+        Distance.MANHATTAN to "Manhattan",
+    ),
+)

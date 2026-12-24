@@ -12,10 +12,13 @@ import dev.kdrant.model.Mmr
 import dev.kdrant.model.Prefetch
 import dev.kdrant.model.QueryInterface
 import dev.kdrant.model.RecommendStrategy
+import dev.kdrant.model.SearchError
+import dev.kdrant.model.SearchErrorCode
 import dev.kdrant.model.SearchGroupsRequest
 import dev.kdrant.model.SearchMatrixRequest
 import dev.kdrant.model.SearchRequest
 import dev.kdrant.model.VectorInput
+import dev.kdrant.model.WithLookup
 import qdrant.Common
 import qdrant.Points
 
@@ -30,7 +33,7 @@ import qdrant.Points
  */
 internal object QueryMapping {
 
-    fun queryPoints(collection: String, request: SearchRequest): Points.QueryPoints =
+    fun queryPoints(collection: String, request: SearchRequest, options: WireOptions): Points.QueryPoints =
         Points.QueryPoints.newBuilder().apply {
             collectionName = collection
             request.query?.let { query = query(it) }
@@ -42,12 +45,17 @@ internal object QueryMapping {
             request.scoreThreshold?.let { scoreThreshold = it.toFloat() }
             RequestMapping.searchParams(request.params)?.let { params = it }
             request.lookupFrom?.let { lookupFrom = lookupLocation(it) }
-            RequestMapping.shardKeySelector(request.shardKey)?.let { shardKeySelector = it }
+            (RequestMapping.shardKeySelector(request.shardKey) ?: options.shardKeys)?.let { shardKeySelector = it }
+            options.consistency?.let { readConsistency = it }
+            options.seconds?.let { timeout = it }
             RequestMapping.withPayload(request.withPayload)?.let { withPayload = it }
-            RequestMapping.withVectors(request.withVector)?.let { withVectors = it }
+            RequestMapping.withVectors(request.withVector, request.withVectors)?.let { withVectors = it }
+            request.withPrefetchScores?.let {
+                withPrefetchScores = Points.WithPrefetchScoresSelector.newBuilder().setEnable(it).build()
+            }
         }.build()
 
-    fun queryGroups(collection: String, request: SearchGroupsRequest): Points.QueryPointGroups =
+    fun queryGroups(collection: String, request: SearchGroupsRequest, options: WireOptions): Points.QueryPointGroups =
         Points.QueryPointGroups.newBuilder().apply {
             collectionName = collection
             groupBy = request.groupBy
@@ -61,16 +69,46 @@ internal object QueryMapping {
             RequestMapping.searchParams(request.params)?.let { params = it }
             request.lookupFrom?.let { lookupFrom = lookupLocation(it) }
             RequestMapping.withPayload(request.withPayload)?.let { withPayload = it }
-            RequestMapping.withVectors(request.withVector)?.let { withVectors = it }
+            RequestMapping.withVectors(request.withVector, request.withVectors)?.let { withVectors = it }
+            (RequestMapping.shardKeySelector(request.shardKey) ?: options.shardKeys)?.let { shardKeySelector = it }
+            options.consistency?.let { readConsistency = it }
+            options.seconds?.let { timeout = it }
+            request.withLookup?.let { withLookup = withLookup(it) }
         }.build()
 
-    fun searchMatrix(collection: String, request: SearchMatrixRequest): Points.SearchMatrixPoints =
+    fun searchMatrix(
+        collection: String,
+        request: SearchMatrixRequest,
+        options: WireOptions,
+    ): Points.SearchMatrixPoints =
         Points.SearchMatrixPoints.newBuilder().apply {
             collectionName = collection
             request.filter?.let { filter = FilterMapping.toProto(it) }
             request.sample?.let { sample = it.toLong() }
             request.limit?.let { limit = it.toLong() }
             request.using?.let { using = it }
+            (RequestMapping.shardKeySelector(request.shardKey) ?: options.shardKeys)?.let { shardKeySelector = it }
+            options.consistency?.let { readConsistency = it }
+            options.seconds?.let { timeout = it }
+        }.build()
+
+    fun searchError(error: Points.QueryBatchError): SearchError = SearchError(
+        code = when (error.code) {
+            Points.QueryBatchErrorCode.PointNotFound -> SearchErrorCode.POINT_NOT_FOUND
+            Points.QueryBatchErrorCode.NotFound -> SearchErrorCode.NOT_FOUND
+            Points.QueryBatchErrorCode.BadRequest -> SearchErrorCode.BAD_REQUEST
+            Points.QueryBatchErrorCode.Other -> SearchErrorCode.OTHER
+            Points.QueryBatchErrorCode.UNRECOGNIZED, null -> SearchErrorCode.UNKNOWN
+        },
+        message = error.message,
+        pointId = if (error.hasPointId()) PointMapping.idToModel(error.pointId) else null,
+    )
+
+    private fun withLookup(lookup: WithLookup): Points.WithLookup =
+        Points.WithLookup.newBuilder().apply {
+            collection = lookup.collection
+            RequestMapping.withPayload(lookup.withPayload)?.let { withPayload = it }
+            RequestMapping.withVectors(null, lookup.withVectors)?.let { withVectors = it }
         }.build()
 
     private fun prefetch(prefetch: Prefetch): Points.PrefetchQuery =
@@ -89,6 +127,7 @@ internal object QueryMapping {
         Points.LookupLocation.newBuilder().apply {
             collectionName = location.collection
             location.vector?.let { vectorName = it }
+            RequestMapping.shardKeySelector(location.shardKey)?.let { shardKeySelector = it }
         }.build()
 
     private fun query(query: QueryInterface): Points.Query {
@@ -98,6 +137,7 @@ internal object QueryMapping {
             is QueryInterface.Nearest -> builder.setNearest(query)
             is QueryInterface.Fusion -> builder.setFusion(query)
             is QueryInterface.OrderBy -> builder.orderBy = orderBy(query)
+            is QueryInterface.Text -> builder.text = text(query)
             QueryInterface.Sample -> builder.sample = Points.Sample.Random
             is QueryInterface.Formula -> builder.formula = formula(query)
             is QueryInterface.Recommend -> builder.recommend = recommend(query)
@@ -110,6 +150,18 @@ internal object QueryMapping {
         }
         return builder.build()
     }
+
+    /** Scoring is left unset unless the caller chose a constant, so the server's own defaults apply. */
+    private fun text(query: QueryInterface.Text): Points.TextQuery =
+        Points.TextQuery.newBuilder().apply {
+            this.query = query.query
+            if (query.k != null || query.b != null) bm25 = bm25(query)
+        }.build()
+
+    private fun bm25(query: QueryInterface.Text): Points.Bm25Params = Points.Bm25Params.newBuilder().apply {
+        query.k?.let { k = it }
+        query.b?.let { b = it }
+    }.build()
 
     private fun orderBy(query: QueryInterface.OrderBy): Points.OrderBy =
         Points.OrderBy.newBuilder().apply {
@@ -167,9 +219,9 @@ internal object QueryMapping {
     }
 
     /**
-     * Plain RRF and DBSF are values of the `Fusion` enum; RRF with a `k` or with per-source weights is
-     * a separate `Rrf` message. Same distinction the REST serializer makes between `"fusion": "rrf"`
-     * and an `"rrf": { ... }` object.
+     * Plain RRF and DBSF are values of the `Fusion` enum; either of them with parameters of its own is a
+     * separate message. Same distinction the REST serializer makes between `"fusion": "rrf"` and an
+     * `"rrf": { ... }` object.
      */
     private fun Points.Query.Builder.setFusion(query: QueryInterface.Fusion) {
         val parameterized = query.algorithm == FusionAlgorithm.RRF &&
@@ -179,6 +231,8 @@ internal object QueryMapping {
                 query.rrfK?.let { k = it }
                 query.rrfWeights?.let { addAllWeights(it) }
             }.build()
+        } else if (query.algorithm == FusionAlgorithm.DBSF && query.dbsfWeights != null) {
+            dbsf = Points.Dbsf.newBuilder().addAllWeights(query.dbsfWeights).build()
         } else {
             fusion = when (query.algorithm) {
                 FusionAlgorithm.RRF -> Points.Fusion.RRF

@@ -33,6 +33,40 @@ curl -fsS -X PUT "http://127.0.0.1:6333/collections/cli-source/points?wait=true"
   -H 'content-type: application/json' \
   -d '{"points":[{"id":1,"vector":[1,0,0,0]},{"id":2,"vector":[0,1,0,0]}]}' > /dev/null
 
+say "search by words"
+# M94: a field whose text index has scoring is ranked by BM25, with no vector and no model.
+api() { curl -fsS -X "$1" "http://127.0.0.1:6333/collections/cli-source$2" -H 'content-type: application/json' -d "$3" > /dev/null; }
+api PUT "/index?wait=true" '{"field_name":"body","field_schema":{"type":"text","scoring":{"type":"bm25"}}}'
+api POST "/points/payload?wait=true" '{"payload":{"body":"the pool was exhausted"},"points":[1]}'
+api POST "/points/payload?wait=true" '{"payload":{"body":"connection reset, then connection reset again"},"points":[2]}'
+"$BINARY" search cli-source --field body --text "connection reset" | tee "$OUT/cli-search.txt"
+[ "$(head -1 "$OUT/cli-search.txt" | cut -f1)" = 2 ] || { echo "::error::the point about the words did not rank first"; exit 1; }
+
+say "a filter with no index is named, and one with an index passes"
+if "$BINARY" check-filter cli-source '{"must":[{"key":"lang","match":{"value":"en"}}]}'; then
+  echo "::error::check-filter passed a field that has no index"; exit 1
+fi
+"$BINARY" check-filter cli-source '{"must":[{"key":"body","match":{"text":"reset"}}]}'
+
+say "recall"
+"$BINARY" recall cli-source --k 1 --min 1
+echo '[[1,0,0,0],[0,1,0,0]]' > "$OUT/cli-queries.json"
+"$BINARY" recall cli-source --k 1 --ef 16 --queries "$OUT/cli-queries.json" --min 1
+
+say "plan and apply"
+echo '{"vectors":{"size":4,"distance":"Dot"},"hnsw_config":{"m":24},"payload_indexes":{"lang":"keyword"}}' > "$OUT/cli-declared.json"
+if "$BINARY" plan cli-source "$OUT/cli-declared.json"; then
+  echo "::error::plan found no difference where there are two"; exit 1
+fi
+"$BINARY" apply cli-source "$OUT/cli-declared.json"
+"$BINARY" plan cli-source "$OUT/cli-declared.json"
+echo '{"vectors":{"size":8,"distance":"Dot"}}' > "$OUT/cli-refused.json"
+if "$BINARY" apply cli-source "$OUT/cli-refused.json"; then
+  echo "::error::apply reported success for a vector size it cannot change"; exit 1
+fi
+"$BINARY" apply cli-declared "$OUT/cli-declared.json"
+"$BINARY" collection delete cli-declared --yes
+
 say "migrate"
 "$BINARY" migrate cli-source cli-target --checkpoint "$OUT/cli.checkpoint"
 "$BINARY" scroll cli-target --limit 5

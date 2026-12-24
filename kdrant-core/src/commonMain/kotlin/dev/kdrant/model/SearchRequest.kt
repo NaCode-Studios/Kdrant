@@ -1,5 +1,6 @@
 package dev.kdrant.model
 
+import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -59,6 +60,18 @@ public data class SearchRequest(
      */
     @Transient
     public val routeAffinity: String? = null,
+
+    /** Return the score each prefetch gave a point, in [ScoredPoint.prefetch]. Qdrant 1.21 and later. */
+    @SerialName("with_prefetch_scores")
+    public val withPrefetchScores: Boolean? = null,
+
+    /**
+     * Which vectors to return, by name if need be. Overrides [withVector] when both are set.
+     *
+     * It is [Transient] because the two share one wire field, which the engine writes.
+     */
+    @Transient
+    public val withVectors: WithVector? = null,
 )
 
 /**
@@ -100,6 +113,10 @@ public data class LookupLocation(
 
     @SerialName("vector")
     public val vector: String? = null,
+
+    /** Look only in the shards holding this key. `null` looks in every shard. */
+    @SerialName("shard_key")
+    public val shardKey: ShardKey? = null,
 )
 
 /** Fine-tuning for a search's accuracy/speed trade-off. */
@@ -124,7 +141,54 @@ public data class SearchParams(
     /** How a quantized collection is read. See [QuantizationSearchParams]. */
     @SerialName("quantization")
     public val quantization: QuantizationSearchParams? = null,
-)
+
+    /** Search the graph through points the filter excludes. See [AcornSearchParams]. */
+    @SerialName("acorn")
+    public val acorn: AcornSearchParams? = null,
+
+    /**
+     * Keep only this many dimensions of a sparse query, the ones with the largest weights. It makes a
+     * search that is otherwise exact approximate, so it cannot be combined with [exact]. Qdrant 1.20.3 and
+     * later.
+     */
+    @SerialName("max_sparse_dims")
+    public val maxSparseDims: Int? = null,
+) {
+    init {
+        maxSparseDims?.let {
+            require(it > 0) { "maxSparseDims must be > 0, was $it" }
+            require(exact != true) {
+                "maxSparseDims drops part of the query, so it cannot be combined with exact = true"
+            }
+        }
+    }
+}
+
+/**
+ * ACORN, a way of walking the HNSW graph that a selective filter does not break up.
+ *
+ * An ordinary filtered search follows links between points that match. When several filters each exclude
+ * most of the collection, few links are left and good results become unreachable. ACORN also looks past
+ * the excluded points, which finds them again and costs time.
+ */
+@Serializable
+public data class AcornSearchParams(
+    // Always written: left out, it means false to the server.
+    @EncodeDefault
+    @SerialName("enable")
+    public val enable: Boolean = true,
+
+    /**
+     * Use it only when the filter is estimated to match at most this share of the collection. The
+     * server's default is 0.4; 1.0 is always.
+     */
+    @SerialName("max_selectivity")
+    public val maxSelectivity: Double? = null,
+) {
+    init {
+        maxSelectivity?.let { require(it in 0.0..1.0) { "maxSelectivity must be in 0.0..1.0, was $it" } }
+    }
+}
 
 /**
  * How a search reads a quantized collection.

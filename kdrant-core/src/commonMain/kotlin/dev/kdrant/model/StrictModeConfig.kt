@@ -26,14 +26,10 @@ import kotlinx.serialization.Serializable
  * Which server versions enforce those two is worth knowing before relying on them. Qdrant 1.18 refuses
  * writes over either ceiling. Qdrant 1.19 replaced the family with a cluster-wide quota API: it removed
  * [maxDiskUsagePercent] outright, so a collection configured with it on 1.19 accepts the setting and
- * keeps accepting writes, and it deprecated [maxResidentMemoryPercent], which it still enforces and
- * plans to remove in 1.21. Both are deprecated here, and
+ * keeps accepting writes, and it deprecated [maxResidentMemoryPercent], which 1.21 still accepts. Both
+ * are deprecated here, and
  * [quotas][dev.kdrant.QdrantClient.quotas] is what replaces them. The rate limits below are unaffected
  * and are enforced by every version.
- *
- * Qdrant takes further limits this does not model — the per-vector multivector and sparse sub-configs,
- * and the payload-index count. They are additions to this class rather than a different shape, which is
- * why it is a data class with every field defaulted to the server's own choice.
  */
 @Suppress("DEPRECATION") // This class validates its own deprecated properties; the warning is for callers.
 @Serializable
@@ -44,10 +40,12 @@ public data class StrictModeConfig(
 
     /** Largest `limit` an API without its own cap will accept. */
     @SerialName("max_query_limit")
+    @Serializable(with = SaturatingIntSerializer::class)
     public val maxQueryLimit: Int? = null,
 
     /** Largest `timeout`, in seconds, a request may ask for. */
     @SerialName("max_timeout")
+    @Serializable(with = SaturatingIntSerializer::class)
     public val maxTimeout: Int? = null,
 
     /** Allow filtering a search on a payload field with no index. `false` turns a full scan into an error. */
@@ -60,6 +58,7 @@ public data class StrictModeConfig(
 
     /** Largest `hnswEf` a search may ask for. */
     @SerialName("search_max_hnsw_ef")
+    @Serializable(with = SaturatingIntSerializer::class)
     public val searchMaxHnswEf: Int? = null,
 
     /** Whether an exact (brute-force) search is allowed. */
@@ -68,18 +67,22 @@ public data class StrictModeConfig(
 
     /** Most points one upsert may carry. */
     @SerialName("upsert_max_batchsize")
+    @Serializable(with = SaturatingIntSerializer::class)
     public val upsertMaxBatchSize: Int? = null,
 
     /** Most searches one batch may carry. */
     @SerialName("search_max_batchsize")
+    @Serializable(with = SaturatingIntSerializer::class)
     public val searchMaxBatchSize: Int? = null,
 
     /** Reads per minute per replica; over it, Qdrant answers 429. */
     @SerialName("read_rate_limit")
+    @Serializable(with = SaturatingIntSerializer::class)
     public val readRateLimit: Int? = null,
 
     /** Writes per minute per replica; over it, Qdrant answers 429. */
     @SerialName("write_rate_limit")
+    @Serializable(with = SaturatingIntSerializer::class)
     public val writeRateLimit: Int? = null,
 
     /** Most points the collection may hold. */
@@ -88,6 +91,7 @@ public data class StrictModeConfig(
 
     /** Conditions one filter may combine. */
     @SerialName("filter_max_conditions")
+    @Serializable(with = SaturatingIntSerializer::class)
     public val filterMaxConditions: Int? = null,
 
     /**
@@ -109,16 +113,56 @@ public data class StrictModeConfig(
     /**
      * Resident memory, as a percentage, past which memory-consuming writes are refused.
      *
-     * Deprecated by Qdrant 1.19 in favour of the quota API, and still accepted and enforced there; the
-     * proto says removal is planned for 1.21.
+     * Deprecated by Qdrant 1.19 in favour of the quota API. The server announced its removal for 1.21
+     * and 1.21 still accepts it.
      */
     @Deprecated(
-        "Qdrant 1.19 replaced this with the cluster-wide quota API and plans to remove it in 1.21. " +
+        "Qdrant 1.19 replaced this with the cluster-wide quota API and has announced its removal. " +
             "Set QuotaConfig.maxResidentMemoryPercent through updateQuotas instead.",
         ReplaceWith("QuotaConfig(maxResidentMemoryPercent = ...)", "dev.kdrant.model.QuotaConfig"),
     )
     @SerialName("max_resident_memory_percent")
     public val maxResidentMemoryPercent: Int? = null,
+
+    /**
+     * Refuse a read whose filter does not name a tenant. Qdrant 1.20.1 and later.
+     *
+     * It applies to a collection with a payload index created with `isTenant = true`: the filter's
+     * top-level `must` then has to match one of those fields. It is the server-side answer to the query
+     * that forgot its tenant and returned everybody's points. Reads by id are not affected.
+     */
+    @SerialName("require_tenant_filter")
+    public val requireTenantFilter: Boolean? = null,
+
+    /** Largest quantization `oversampling` a search may ask for. */
+    @SerialName("search_max_oversampling")
+    public val searchMaxOversampling: Double? = null,
+
+    /** Most bytes of vectors the collection may hold, counting one replica. */
+    @SerialName("max_collection_vector_size_bytes")
+    public val maxCollectionVectorSizeBytes: Long? = null,
+
+    /** Most bytes of payload the collection may hold, counting one replica. */
+    @SerialName("max_collection_payload_size_bytes")
+    public val maxCollectionPayloadSizeBytes: Long? = null,
+
+    /** Most items one condition may list, in a `matchAny` for instance. */
+    @SerialName("condition_max_size")
+    @Serializable(with = SaturatingIntSerializer::class)
+    public val conditionMaxSize: Int? = null,
+
+    /** Limits on multivectors, by vector name. */
+    @SerialName("multivector_config")
+    public val multivectorConfig: Map<String, StrictModeMultivector>? = null,
+
+    /** Limits on sparse vectors, by vector name. */
+    @SerialName("sparse_config")
+    public val sparseConfig: Map<String, StrictModeSparse>? = null,
+
+    /** Most payload indexes the collection may have. */
+    @SerialName("max_payload_index_count")
+    @Serializable(with = SaturatingIntSerializer::class)
+    public val maxPayloadIndexCount: Int? = null,
 ) {
     init {
         // Qdrant validates both as 1..100 and rejects 0, which reads as "no disk allowed" rather than
@@ -136,3 +180,21 @@ public data class StrictModeConfig(
         writeRateLimit?.let { require(it > 0) { "writeRateLimit must be > 0, was $it" } }
     }
 }
+
+/** Strict-mode limit on one multivector. */
+@Serializable
+public data class StrictModeMultivector(
+    /** Most vectors one point may hold in it. */
+    @SerialName("max_vectors")
+    @Serializable(with = SaturatingIntSerializer::class)
+    public val maxVectors: Int? = null,
+)
+
+/** Strict-mode limit on one sparse vector. */
+@Serializable
+public data class StrictModeSparse(
+    /** Most non-zero entries one point may hold in it. */
+    @SerialName("max_length")
+    @Serializable(with = SaturatingIntSerializer::class)
+    public val maxLength: Int? = null,
+)

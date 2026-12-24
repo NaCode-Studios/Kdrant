@@ -26,6 +26,9 @@ class HelpAndDispatchTest {
             "collection describe",
             "collection delete",
             "scroll",
+            "search",
+            "check-filter",
+            "recall",
             "snapshot create",
             "snapshot list",
             "snapshot download",
@@ -42,8 +45,10 @@ class HelpAndDispatchTest {
 
     @Test
     fun `the flags the commands read are documented`() {
-        listOf("--shard", "--size", "--distance", "--yes", "--limit", "--checkpoint", "--out")
-            .forEach { flag -> assertTrue(flag in help, "the help text does not mention '$flag'") }
+        listOf(
+            "--shard", "--size", "--distance", "--yes", "--limit", "--checkpoint", "--out", "--field", "--text",
+            "--file", "--sample", "--queries", "--k", "--ef", "--using", "--min",
+        ).forEach { flag -> assertTrue(flag in help, "the help text does not mention '$flag'") }
     }
 
     @Test

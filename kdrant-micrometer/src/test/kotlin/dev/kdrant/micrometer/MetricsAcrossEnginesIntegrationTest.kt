@@ -2,6 +2,7 @@ package dev.kdrant.micrometer
 
 import dev.kdrant.QdrantClient
 import dev.kdrant.model.Distance
+import dev.kdrant.testkit.QdrantServer
 import dev.kdrant.transport.grpc.KdrantGrpc
 import dev.kdrant.transport.rest.Kdrant
 import io.micrometer.core.instrument.Meter
@@ -10,12 +11,9 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
-import org.testcontainers.DockerClientFactory
-import org.testcontainers.qdrant.QdrantContainer
 
 /**
  * The claim this module rests on after M45: one decorator, two engines, one timer.
@@ -30,25 +28,21 @@ class MetricsAcrossEnginesIntegrationTest {
 
     private val registry = SimpleMeterRegistry()
 
-    private lateinit var container: QdrantContainer
+    private lateinit var server: QdrantServer
     private lateinit var rest: QdrantClient
     private lateinit var grpc: QdrantClient
 
     @BeforeAll
     fun startQdrant() {
-        assumeTrue(
-            DockerClientFactory.instance().isDockerAvailable,
-            "Docker not available; skipping the cross-engine metrics test",
-        )
-        container = QdrantContainer(IMAGE).also { it.start() }
+        server = QdrantServer.startOrSkip()
         rest = Kdrant(
-            host = container.host,
-            port = container.getMappedPort(6333),
+            host = server.host,
+            port = server.restPort,
             decorateTransport = kdrantMetrics(registry),
         )
         grpc = KdrantGrpc(
-            host = container.host,
-            port = container.grpcPort,
+            host = server.host,
+            port = server.grpcPort,
             decorateTransport = kdrantMetrics(registry),
         )
         runBlocking {
@@ -64,7 +58,7 @@ class MetricsAcrossEnginesIntegrationTest {
     fun stopQdrant() {
         if (::grpc.isInitialized) grpc.close()
         if (::rest.isInitialized) rest.close()
-        if (::container.isInitialized && container.isRunning) container.close()
+        if (::server.isInitialized) server.close()
     }
 
     @Test
@@ -118,7 +112,6 @@ class MetricsAcrossEnginesIntegrationTest {
     }
 
     private companion object {
-        val IMAGE: String = System.getenv("QDRANT_IMAGE") ?: "qdrant/qdrant:v1.19.1"
         const val COLLECTION = "metered"
     }
 }
