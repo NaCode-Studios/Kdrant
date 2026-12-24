@@ -137,6 +137,8 @@ jmh {
     timeOnIteration.set("5s")
     fork.set(1)
     resultFormat.set("JSON")
+    // JMH leaves out a benchmark that threw and calls the run a success. Red, the machine can be run again alone.
+    failOnError.set(true)
     providers.gradleProperty("jmh.includes").orNull?.let { includes.set(it.split(",")) }
 }
 
