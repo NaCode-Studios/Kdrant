@@ -147,6 +147,11 @@ jar swap. [STABILITY.md](STABILITY.md#upgrading-from-23) has both, and the behav
   so it listed functions no release had. It carries every minor since 0.2 now, each built from its tag, with
   a selector, and a release adds its own. It covers all eleven modules with something to call, where it had
   five, and each declaration links to its source.
+- **A benchmark run is compared with a committed baseline** (M77). The workflow runs the harness on ten machines,
+  holds every figure against the official client on the same machine, and reports what left a band measured
+  from the run itself. [`benchmarks/README.md`](benchmarks/README.md#has-something-become-slower) says how a new
+  baseline is accepted. Its tables come from that run. One of them had said, from a single machine, that a
+  tenant index makes a search 10% faster at 20 000 points, and on ten there is no difference.
 - **One issue about new Qdrant versions** (M76). The weekly check opened one per release, and five were open
   at once. It keeps a single one, with what the client contract makes of the new version and what its
   release notes ask of a client.

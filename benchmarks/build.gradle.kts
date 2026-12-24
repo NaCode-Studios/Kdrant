@@ -1,5 +1,6 @@
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
+import java.math.RoundingMode
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.exp
@@ -151,7 +152,10 @@ fun p50PerMachine(results: File): Map<String, List<Double>> {
         .flatMap { (JsonSlurper().parse(it) as List<*>).filterIsInstance<Map<*, *>>() }
         .groupBy(
             { (it["benchmark"] as String).removePrefix("dev.kdrant.benchmark.") },
-            { ((it["primaryMetric"] as Map<*, *>)["scorePercentiles"] as Map<*, *>)["50.0"].toString().toDouble() },
+            {
+                val p50 = ((it["primaryMetric"] as Map<*, *>)["scorePercentiles"] as Map<*, *>)["50.0"]
+                p50.toString().toBigDecimal().setScale(4, RoundingMode.HALF_UP).toDouble()
+            },
         ).toSortedMap()
     require(machines.size >= 4 && measured.values.all { it.size == machines.size }) {
         "a comparison takes the same benchmarks from at least four machines, and ${machines.size} under $results " +

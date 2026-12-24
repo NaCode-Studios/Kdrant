@@ -95,7 +95,7 @@ private fun daemonThreads() = ThreadPoolExecutor(0, Int.MAX_VALUE, 60, TimeUnit.
  *
  * OkHttp leaves Nagle's algorithm on. The last packet of a request then waits for the ones before it to be
  * acknowledged, and Linux puts an acknowledgement off for 40 ms: a search with 768 dimensions took 43 ms instead
- * of 2. A connection used once does not show it, because Linux acknowledges the first packets immediately.
+ * of 1. A connection used once does not show it, because Linux acknowledges the first packets immediately.
  */
 private object PromptSockets : SocketFactory() {
     private val platform: SocketFactory = getDefault()

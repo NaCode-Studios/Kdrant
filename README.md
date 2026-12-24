@@ -99,17 +99,15 @@ is what keeps the figure beside it from drifting. The ceiling is loose because t
 the clock covers process start, client construction and one round trip: the collection is seeded before
 the binary starts. Nothing is required of you.
 
-That table is about footprint. The speed question has an answer too, and it is measured rather than
-argued: [`benchmarks/README.md`](benchmarks/README.md#the-results) runs both clients and both of Kdrant's
-engines against the same server in the same JVM.
+That table is about footprint. Speed is measured too: [`benchmarks/README.md`](benchmarks/README.md#the-results)
+runs both clients and both of Kdrant's engines against the same server, on ten machines.
 
-**Kdrant over REST is slower than the official client on every operation, by 2.5x on a single search and
-9.3x on a 500-point upsert. Over Kdrant's own gRPC engine that gap collapses to between 8% and 30%.** So
-what a comparison of the two defaults measures is HTTP and JSON against protobuf, not a Kotlin client
-against a Java one, and the suspending functions and typed DSL cost nothing detectable. If a hot path is
-latency-sensitive, `kdrant-transport-grpc` is the same `QdrantClient` behind the same API and the choice
-between libraries stops being about speed. For typical RAG and embedding-search workloads, REST trades
-those milliseconds for a fraction of the footprint.
+**Kdrant over REST is slower than the official client: 1.7x on a single search and 5x on a 500-point
+upsert. Over Kdrant's own gRPC engine the search is 15% slower, that upsert 38%, and a full scroll is a
+draw.** So most of what separates the two defaults is JSON against protobuf. If a hot path is
+latency-sensitive or an ingest is large, `kdrant-transport-grpc` is the same `QdrantClient` behind the same
+API. For typical RAG and embedding-search workloads, REST trades those milliseconds for a fraction of the
+footprint.
 
 ## Installation
 
