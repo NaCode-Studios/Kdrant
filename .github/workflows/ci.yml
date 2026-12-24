@@ -44,6 +44,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Fetch the plugins
+        run: .github/scripts/fetch-plugins.sh
+
       # The protobuf definitions and the OpenAPI document the contract test validates against are
       # copies of upstream's, and a copy nobody diffs is a copy that drifts. This reaches the network,
       # which is why it is a job of its own rather than part of `check`.
@@ -73,6 +76,9 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+
+      - name: Fetch the plugins
+        run: .github/scripts/fetch-plugins.sh
 
       - name: Build, test, lint (ktlint + detekt) and verify public API
         run: ./gradlew build --no-daemon --stacktrace
@@ -135,6 +141,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Fetch the plugins
+        run: .github/scripts/fetch-plugins.sh
+
       # The transport is here as well as the core from 2.1.0. Before that an iOS consumer got the
       # models and no engine, so compiling the core alone was the whole claim.
       - name: Compile and test the Apple targets
@@ -190,6 +199,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Fetch the plugins
+        run: .github/scripts/fetch-plugins.sh
+
       - name: Run the client contract from a linuxX64 binary
         env:
           KDRANT_QDRANT_HOST: 127.0.0.1
@@ -244,6 +256,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Fetch the plugins
+        run: .github/scripts/fetch-plugins.sh
+
       - name: Run the client contract from a macosArm64 binary
         env:
           KDRANT_QDRANT_HOST: 127.0.0.1
@@ -277,6 +292,11 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+
+      - name: Fetch the plugins
+        run: |
+          .github/scripts/fetch-plugins.sh
+          .github/scripts/fetch-plugins.sh -p example-android
 
       - name: Publish the two modules into build/repository
         run: >
@@ -340,6 +360,9 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+
+      - name: Fetch the plugins
+        run: .github/scripts/fetch-plugins.sh
 
       - name: Build the native image
         run: >
@@ -429,6 +452,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Fetch the plugins
+        run: .github/scripts/fetch-plugins.sh
+
       - name: Build the binaries
         run: >
           ./gradlew :kdrant-cli:linkKdrantReleaseExecutableLinuxX64
@@ -475,6 +501,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Fetch the plugins
+        run: .github/scripts/fetch-plugins.sh
+
       # Both engines run the same client contract from kdrant-testkit, against the same image. The otel,
       # micrometer and migrate modules join them: none can be proven against a mock — two compare what
       # two real engines emit, the third kills a copy halfway and restarts it. The in-memory transport
@@ -508,6 +537,9 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+
+      - name: Fetch the plugins
+        run: .github/scripts/fetch-plugins.sh
 
       # `--rerun` because this job's product is a measurement, not a verdict, and Gradle cannot tell the
       # difference. The task was restored FROM-CACHE on every run after the one that first produced the
