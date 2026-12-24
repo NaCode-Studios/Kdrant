@@ -6,6 +6,14 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Internal
+
+- **The Android check gets to its end when the device rebuilds the screen.** The example cancelled its own work
+  each time that happened, and an emulator that has just started does it by itself. The check now changes the
+  font size while it runs.
+- **Dependabot leaves Kotlin 2.5 alone in the Android example too.** That build takes its Kotlin from the
+  library's catalog, so the update would have changed the whole library.
+
 ## [2.4.0] - 2026-12-24
 
 Qdrant 1.20 and 1.21, everything that was missing before them, and a check that fails the build when the

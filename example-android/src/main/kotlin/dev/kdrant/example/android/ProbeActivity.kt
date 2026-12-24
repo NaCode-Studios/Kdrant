@@ -12,7 +12,9 @@ import dev.kdrant.payloadFrom
 import dev.kdrant.searchAs
 import dev.kdrant.transport.rest.Kdrant
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -24,15 +26,32 @@ import kotlinx.serialization.Serializable
  * proves nothing. This one writes and reads back a class of its own, which is where a serializer looked up by
  * reflection would be missing, and does it over plain HTTP and over TLS with a certificate the device does
  * not know.
+ *
+ * Android rebuilds an activity whenever the device changes its theme, its font size or its language, and an
+ * emulator that has just started does it by itself. So the probe belongs to the process and runs once, and
+ * the activity only shows how it went.
  */
 class ProbeActivity : Activity() {
 
-    private val scope = CoroutineScope(Dispatchers.IO)
+    private val screenScope = CoroutineScope(Dispatchers.IO)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val screen = TextView(this).also(::setContentView)
 
+        val outcome = running ?: start().also { running = it }
+        screenScope.launch {
+            val text = outcome.await().fold({ "Kdrant answered" }, { it.toString() })
+            runOnUiThread { screen.text = text }
+        }
+    }
+
+    override fun onDestroy() {
+        screenScope.cancel()
+        super.onDestroy()
+    }
+
+    private fun start(): Deferred<Result<Unit>> {
         // 10.0.2.2 is the machine the emulator runs on.
         val host = intent.getStringExtra("host") ?: "10.0.2.2"
         val port = intent.getIntExtra("port", 6333)
@@ -40,7 +59,7 @@ class ProbeActivity : Activity() {
         val certificate = intent.getStringExtra("certificate")
         val pin = intent.getStringExtra("pin")
 
-        scope.launch {
+        return processScope.async {
             val outcome = runCatching {
                 Kdrant(host, port).use { probe(it) }
                 if (certificate != null && pin != null) {
@@ -54,13 +73,8 @@ class ProbeActivity : Activity() {
             }
             outcome.onSuccess { Log.i(TAG, "KDRANT_ANDROID=ok tls=${certificate != null}") }
             outcome.onFailure { Log.e(TAG, "KDRANT_ANDROID=failed", it) }
-            runOnUiThread { screen.text = outcome.fold({ "Kdrant answered" }, { it.toString() }) }
+            outcome
         }
-    }
-
-    override fun onDestroy() {
-        scope.cancel()
-        super.onDestroy()
     }
 
     private fun secured(host: String, port: Int, decision: TrustAnchors) = Kdrant(host, port) {
@@ -80,6 +94,10 @@ class ProbeActivity : Activity() {
 
     private companion object {
         const val TAG = "kdrant"
+        val processScope = CoroutineScope(Dispatchers.IO)
+
+        // Read and written in onCreate only, which Android calls on the main thread.
+        var running: Deferred<Result<Unit>>? = null
     }
 }
 

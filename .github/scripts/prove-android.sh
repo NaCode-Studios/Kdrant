@@ -21,6 +21,7 @@ WORK="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/kdrant-android.XXXXXX")"
 SERVER=""
 
 cleanup() {
+  "$ADB" shell settings put system font_scale 1.0 > /dev/null 2>&1 || true
   if [ "$SERVER" = docker ]; then docker rm -f kdrant-android-tls > /dev/null 2>&1 || true
   elif [ -n "$SERVER" ]; then kill "$SERVER" 2> /dev/null || true; wait "$SERVER" 2> /dev/null || true
   fi
@@ -61,6 +62,8 @@ PIN="$(openssl x509 -in "$WORK/cert.pem" -pubkey -noout | openssl pkey -pubin -o
 "$ADB" logcat -c
 "$ADB" shell am start -W -S -n dev.kdrant.example.android/.ProbeActivity \
   --ei tlsPort "$TLS_PORT" --es certificate "$CERTIFICATE" --es pin "$PIN" > /dev/null
+# Android rebuilds the screen when the font size changes. The probe has to get to its end all the same.
+"$ADB" shell settings put system font_scale 1.15
 
 for _ in $(seq 1 60); do
   RESULT="$("$ADB" logcat -d -s kdrant:V AndroidRuntime:E)"
