@@ -90,6 +90,9 @@ jar swap. [STABILITY.md](STABILITY.md#upgrading-from-23) has both, and the behav
   certificate is still enough by itself. A pin on an authority now holds only for what that authority signed.
 - **The gRPC engine honours `trustAnchors`.** It ignored them and used the platform's store, so a client
   configured with a pin connected to any server with a publicly trusted certificate.
+- **A credential that cannot be sent is refused without being quoted.** An `apiKey` or `bearerToken` with a line
+  break in it, which is what reading one from a file leaves, failed on the first request with an exception that
+  contained the whole credential. `KdrantConfig` refuses it now, and says where the character is.
 
 ### Fixed
 

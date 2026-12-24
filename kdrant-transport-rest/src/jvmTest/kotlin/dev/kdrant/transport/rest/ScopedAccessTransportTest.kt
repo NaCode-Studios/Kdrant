@@ -2,6 +2,7 @@
 
 package dev.kdrant.transport.rest
 
+import dev.kdrant.KdrantConfigBuilder
 import dev.kdrant.KdrantException
 import dev.kdrant.internal.InternalKdrantApi
 import dev.kdrant.kdrantConfig
@@ -105,6 +106,25 @@ class ScopedAccessTransportTest {
         val log = lines.joinToString("\n")
         assertTrue(log.contains("***"), "expected a redaction marker in the log")
         assertFalse(log.contains("SUPER.SECRET.TOKEN"), "the token must never reach the logs")
+    }
+
+    @Test
+    fun `a credential no header can carry is refused without being repeated`() {
+        // The line break is what reading a key from a file leaves at the end of it.
+        for (secret in listOf("SUPER.SECRET\n", "SUPER.SECRET\u0000", "SUPER.SECRET\u00e8")) {
+            for (set in listOf<KdrantConfigBuilder.() -> Unit>({ apiKey = secret }, { bearerToken = secret })) {
+                val failure = assertThrows(Throwable::class.java) {
+                    Kdrant(host = "localhost", port = 1) {
+                        set()
+                        maxRetries = 0
+                    }.use { runBlocking { it.listCollections() } }
+                }
+
+                val told = generateSequence(failure) { it.cause }.joinToString("\n") { it.toString() }
+                assertFalse(told.contains("SUPER.SECRET"), told)
+                assertTrue(failure is IllegalArgumentException, told)
+            }
+        }
     }
 
     @Test
