@@ -14,7 +14,7 @@ plugins {
 
 subprojects {
     group = "io.github.nacode-studios"
-    version = "2.3.0"
+    version = "2.4.0"
 }
 
 // Which server the integration tests run against, and whether they run at all, is decided by the

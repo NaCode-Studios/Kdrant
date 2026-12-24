@@ -59,4 +59,4 @@ private fun instructions(allowWrites: Boolean): String = buildString {
     )
 }
 
-internal const val VERSION: String = "2.3.0"
+internal const val VERSION: String = "2.4.0"
