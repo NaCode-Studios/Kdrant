@@ -1,9 +1,9 @@
 name: Benchmarks
 
 # Run on demand rather than per commit, and reported rather than enforced. A shared runner is noisy, so one of
-# them says nothing: the harness runs on ten, a number is the median of the ten, and how much the ten disagree
-# is the band a change has to leave before it is called one. benchmarks/README.md says how to read the result
-# and how to accept a run as the new baseline.
+# them says nothing: the harness runs on ten, each figure is held against the official client on the same machine,
+# and how much the ten disagree is the band a change has to leave before it is called one. benchmarks/README.md
+# says how to read the result and how to accept a run as the new baseline.
 on:
   workflow_dispatch:
     inputs:

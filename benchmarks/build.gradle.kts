@@ -2,6 +2,8 @@ import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.ln
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
@@ -142,17 +144,30 @@ jmh {
     providers.gradleProperty("jmh.includes").orNull?.let { includes.set(it.split(",")) }
 }
 
-/** The p50 of every benchmark, one value per machine, from the result files under a directory. */
-fun p50PerMachine(results: File): Map<String, List<Double>> =
-    results.walkTopDown().filter { it.name == "results.json" }.sorted()
+/** The p50 of every benchmark, one value per machine and always in the same order, from the files under [results]. */
+fun p50PerMachine(results: File): Map<String, List<Double>> {
+    val machines = results.walkTopDown().filter { it.name == "results.json" }.sorted().toList()
+    val measured = machines
         .flatMap { (JsonSlurper().parse(it) as List<*>).filterIsInstance<Map<*, *>>() }
         .groupBy(
             { (it["benchmark"] as String).removePrefix("dev.kdrant.benchmark.") },
             { ((it["primaryMetric"] as Map<*, *>)["scorePercentiles"] as Map<*, *>)["50.0"].toString().toDouble() },
         ).toSortedMap()
+    require(machines.size >= 4 && measured.values.all { it.size == machines.size }) {
+        "a comparison takes the same benchmarks from at least four machines, and ${machines.size} under $results " +
+            "gave ${measured.mapValues { it.value.size }}"
+    }
+    return measured
+}
 
 fun median(values: List<Double>): Double =
     values.sorted().let { (it[(it.size - 1) / 2] + it[it.size / 2]) / 2 }
+
+/** What the official client needed on each machine: the geometric mean of its [operations]. */
+fun paceOf(p50: Map<String, List<Double>>, operations: Set<String>): List<Double> =
+    p50.getValue(operations.first()).indices.map { machine ->
+        exp(operations.map { ln(p50.getValue(it)[machine]) }.average())
+    }
 
 /**
  * How far apart two runs of the same code can land, from the machines of one run: every way of splitting them
@@ -172,6 +187,9 @@ fun bandOf(values: List<Double>): Double {
     }
 }
 
+// Compared are not the milliseconds but how they stand to what the official client needed on the same machine.
+// GitHub hands out runners of which one can take half the time of another, so milliseconds compare the runners
+// first and the code second. The official client is on every one of them, and nothing in this repository changes it.
 tasks.register("compareBenchmarks") {
     description = "Compares the JMH results under -Pjmh.results with benchmarks/baseline.json, and reports what moved."
     group = "verification"
@@ -181,46 +199,49 @@ tasks.register("compareBenchmarks") {
     val reports = layout.buildDirectory.dir("reports/benchmarks")
     doLast {
         val measured = p50PerMachine(results.get())
-        require(measured.isNotEmpty()) { "no results.json under ${results.get()}" }
-        val machines = measured.values.maxOf { it.size }
-        require(machines >= 4 && measured.values.all { it.size == machines }) {
-            "a comparison takes the same benchmarks from at least four machines, and these gave " +
-                measured.mapValues { it.value.size }
-        }
 
         // What `acceptBaseline` would be if it were a task: the file, ready to be committed, naming its run.
         val candidate = described.mapValues { it.value.orNull } + mapOf(
-            "machines" to machines,
-            "p50" to measured.mapValues { (_, values) ->
-                mapOf("ms" to median(values), "band" to bandOf(values), "perMachine" to values)
-            },
+            "p50" to measured.mapValues { (_, values) -> mapOf("ms" to median(values), "perMachine" to values) },
         )
         val out = reports.get().asFile.apply { mkdirs() }
         out.resolve("baseline.json").writeText(JsonOutput.prettyPrint(JsonOutput.toJson(candidate)) + "\n")
 
         val baseline = baselineFile.takeIf { it.exists() }?.let { JsonSlurper().parse(it) as Map<*, *> }
-        val before = (baseline?.get("p50") as? Map<*, *>).orEmpty()
+        val before = (baseline?.get("p50") as? Map<*, *>).orEmpty().entries.associate { (name, value) ->
+            name as String to ((value as Map<*, *>)["perMachine"] as List<*>).map { it.toString().toDouble() }
+        }
+        val official = measured.keys.filter { ".official" in it && (baseline == null || it in before) }.toSet()
+        require(official.isNotEmpty()) { "the others are held against the official client, and it was not measured" }
+        val pace = paceOf(measured, official)
+        val paceBefore = if (baseline == null) emptyList() else paceOf(before, official)
+
         val milliseconds = { value: Double -> "%.2f ms".format(Locale.ROOT, value) }
         val percent = { value: Double -> "%+.1f%%".format(Locale.ROOT, value * 100) }
         val moved = mutableListOf<String>()
         val report = buildString {
-            appendLine("| p50 | Baseline | This run | Change | Band | |")
+            appendLine("| p50 | Baseline | This run | Change, without the machines | Band | |")
             appendLine("| --- | --- | --- | --- | --- | --- |")
-            (measured.keys + before.keys.map { it as String }).toSortedSet().forEach { name ->
-                val old = before[name] as? Map<*, *>
-                val now = measured[name]?.let(::median)
+            (measured.keys + before.keys).toSortedSet().forEach { name ->
+                val old = before[name]
+                val now = measured[name]
+                val cells = listOf(old, now)
+                    .joinToString(" | ") { values -> values?.let { milliseconds(median(it)) }.orEmpty() }
                 if (old == null || now == null) {
-                    appendLine("| `$name` | | ${now?.let(milliseconds) ?: ""} | | | ${if (old == null) "new" else "gone"} |")
+                    appendLine("| `$name` | $cells | | | ${if (old == null) "new" else "gone"} |")
                     return@forEach
                 }
-                val was = old["ms"].toString().toDouble()
-                val band = maxOf(old["band"].toString().toDouble(), bandOf(measured.getValue(name)))
-                val change = now / was - 1
-                val outside = maxOf(now, was) / minOf(now, was) - 1 > band
+                val was = old.zip(paceBefore) { value, machine -> value / machine }
+                val held = now.zip(pace) { value, machine -> value / machine }
+                val band = maxOf(bandOf(was), bandOf(held))
+                val change = median(held) / median(was)
+                val inside = 1 / (1 + band)..1 + band
+                val outside = change !in inside
                 if (outside) moved += name
                 appendLine(
-                    "| `$name` | ${milliseconds(was)} | ${milliseconds(now)} | ${percent(change)} | " +
-                        "${percent(band).replace('+', '±')} | ${if (outside) "**moved**" else ""} |",
+                    "| `$name` | $cells | ${percent(change - 1)} | " +
+                        "${percent(inside.start - 1)} to ${percent(inside.endInclusive - 1)} | " +
+                        "${if (outside) "**moved**" else ""} |",
                 )
             }
             appendLine()
@@ -228,11 +249,15 @@ tasks.register("compareBenchmarks") {
                 when {
                     baseline == null -> "There is no baseline yet to compare with."
                     moved.isEmpty() -> "Nothing moved out of its band, against ${baseline["run"]}."
-                    else ->
-                        "${moved.size} moved out of the band, against ${baseline["run"]}. Where the rows of the " +
-                            "official client moved with the others, it was the machines or Qdrant and not Kdrant."
+                    else -> "${moved.size} moved out of the band, against ${baseline["run"]}."
                 },
             )
+            if (baseline != null) {
+                appendLine(
+                    "The times of the official client changed by ${percent(median(pace) / median(paceBefore) - 1)}, " +
+                        "which is the machines, and that is taken out of every change above.",
+                )
+            }
         }
         out.resolve("comparison.md").writeText(report)
         println(report)
