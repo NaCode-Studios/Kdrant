@@ -16,7 +16,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import okhttp3.Call
+import okhttp3.Connection
 import okhttp3.ConnectionPool
+import okhttp3.EventListener
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -124,6 +127,25 @@ class ConnectionReuseTest {
         ) { qdrant -> repeat(3) { qdrant.listCollections() } }
 
         assertEquals(3, opened)
+    }
+
+    // Without it a request that takes two packets waits for the first to be acknowledged, and Linux puts that off
+    // for 40 ms. A search with 768 dimensions is such a request, and macOS does not show it.
+    @Test
+    fun `a connection sends what it is given at once`() {
+        val withoutDelay = ConcurrentLinkedQueue<Boolean>()
+        val listener = object : EventListener() {
+            override fun connectionAcquired(call: Call, connection: Connection) {
+                withoutDelay += connection.socket().tcpNoDelay
+            }
+        }
+        connectionsOf(
+            Kdrant(host = "localhost", port = port, configureClient = {
+                engine { (this as OkHttpConfig).config { eventListener(listener) } }
+            }),
+        ) { it.listCollections() }
+
+        assertEquals(listOf(true), withoutDelay.toList())
     }
 
     @Test

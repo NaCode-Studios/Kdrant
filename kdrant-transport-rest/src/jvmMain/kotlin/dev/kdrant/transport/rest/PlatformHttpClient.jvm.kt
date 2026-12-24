@@ -12,10 +12,13 @@ import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
+import java.net.InetAddress
 import java.net.Proxy
+import java.net.Socket
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import javax.net.SocketFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
 import kotlin.time.Duration
@@ -48,6 +51,7 @@ internal actual fun platformHttpClient(
             config {
                 connectionPool(pool)
                 dispatcher(dispatcher)
+                socketFactory(PromptSockets)
                 // One request at a time on each connection, so that several clients behind a load balancer reach
                 // several nodes, and a proxy only when somebody configures one here.
                 protocols(listOf(Protocol.HTTP_1_1))
@@ -84,6 +88,31 @@ private fun OkHttpClient.Builder.trust(manager: X509TrustManager) {
 /** What OkHttp makes for itself, but as daemons: a client nobody closed must not keep the JVM running. */
 private fun daemonThreads() = ThreadPoolExecutor(0, Int.MAX_VALUE, 60, TimeUnit.SECONDS, SynchronousQueue()) { task ->
     Thread(task, "kdrant-http").apply { isDaemon = true }
+}
+
+/**
+ * Sockets that send what they are given at once.
+ *
+ * OkHttp leaves Nagle's algorithm on. The last packet of a request then waits for the ones before it to be
+ * acknowledged, and Linux puts an acknowledgement off for 40 ms: a search with 768 dimensions took 43 ms instead
+ * of 2. A connection used once does not show it, because Linux acknowledges the first packets immediately.
+ */
+private object PromptSockets : SocketFactory() {
+    private val platform: SocketFactory = getDefault()
+
+    private fun Socket.prompt() = apply { tcpNoDelay = true }
+
+    override fun createSocket() = platform.createSocket().prompt()
+
+    override fun createSocket(host: String, port: Int) = platform.createSocket(host, port).prompt()
+
+    override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int) =
+        platform.createSocket(host, port, localHost, localPort).prompt()
+
+    override fun createSocket(host: InetAddress, port: Int) = platform.createSocket(host, port).prompt()
+
+    override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int) =
+        platform.createSocket(address, port, localAddress, localPort).prompt()
 }
 
 private const val ACCEPT_ENCODING = "Accept-Encoding"
