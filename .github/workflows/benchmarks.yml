@@ -51,6 +51,17 @@ jobs:
           echo "Qdrant did not become ready" >&2
           exit 1
 
+      # Apart from the run, because ten machines ask for the same plugins at the same moment and one of them often
+      # does not get them. A download is worth another try, and a benchmark that throws is not.
+      - name: Build the JMH harness
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew :benchmarks:jmhJar --no-daemon --no-configuration-cache && exit 0
+            echo "attempt $attempt did not build it" >&2
+            sleep $((attempt * 20))
+          done
+          exit 1
+
       - name: Run the JMH harness
         env:
           QDRANT_HOST: localhost

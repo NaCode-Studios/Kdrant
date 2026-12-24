@@ -44,8 +44,8 @@ there has to be large to be seen.
 The official client is the yardstick, so an upgrade of it can move every row of Kdrant the same way, and an
 upgrade of Qdrant may do the same. Take a new baseline with such an upgrade.
 
-A machine fails when a benchmark throws or a download does, and the comparison waits for all ten. Run the failed
-job again from the page of the run.
+A machine fails when a benchmark throws, and the comparison waits for all ten. Run the failed job again from the
+page of the run.
 
 ### Accepting a new baseline
 
