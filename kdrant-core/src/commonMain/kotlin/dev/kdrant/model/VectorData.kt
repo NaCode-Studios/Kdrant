@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.FloatArraySerializer
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.descriptors.buildClassSerialDescriptor
@@ -16,9 +17,6 @@ import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonEncoder
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 /**
  * The vector(s) attached to a point, in any shape Qdrant accepts or returns:
@@ -72,39 +70,42 @@ public sealed interface VectorData {
     public data class Raw(public val json: JsonElement) : VectorData
 }
 
-internal object VectorDataSerializer : KSerializer<VectorData> {
-    private val floatList = ListSerializer(Float.serializer())
-    private val intList = ListSerializer(Int.serializer())
-    private val floatArray = FloatArraySerializer()
+/**
+ * The serializers that write numbers as they are.
+ *
+ * Going through a [JsonArray] gives the same text and takes more than three times as long: an object for each
+ * number, whose digits are read back and printed again when the array is written. An upsert is mostly numbers.
+ */
+internal object VectorNumbers {
+    val list: KSerializer<List<Float>> = ListSerializer(Float.serializer())
+    val lists: KSerializer<List<List<Float>>> = ListSerializer(list)
+    val array: KSerializer<FloatArray> = FloatArraySerializer()
 
+    @Serializable
+    class Sparse(val indices: List<Int>, val values: List<Float>)
+}
+
+internal object VectorDataSerializer : KSerializer<VectorData> {
     override val descriptor: SerialDescriptor =
         buildClassSerialDescriptor("dev.kdrant.model.VectorData")
+
+    private val named by lazy { MapSerializer(String.serializer(), this) }
 
     override fun serialize(encoder: Encoder, value: VectorData) {
         val json = encoder as? JsonEncoder
             ?: throw SerializationException("VectorData can only be serialized to JSON")
-        if (value is VectorData.DenseArray) {
-            // Zero-boxing fast path: write the FloatArray straight to a JSON number array.
-            encoder.encodeSerializableValue(floatArray, value.values)
-        } else {
-            json.encodeJsonElement(toJson(json.json, value))
+        when (value) {
+            is VectorData.Dense -> json.encodeSerializableValue(VectorNumbers.list, value.values)
+            is VectorData.DenseArray -> json.encodeSerializableValue(VectorNumbers.array, value.values)
+            is VectorData.Sparse -> json.encodeSerializableValue(
+                VectorNumbers.Sparse.serializer(),
+                VectorNumbers.Sparse(value.indices, value.values),
+            )
+            is VectorData.MultiDense -> json.encodeSerializableValue(VectorNumbers.lists, value.vectors)
+            is VectorData.Named -> json.encodeSerializableValue(named, value.vectors)
+            is VectorData.Inference -> json.encodeSerializableValue(InferenceInputSerializer, value.input)
+            is VectorData.Raw -> json.encodeJsonElement(value.json)
         }
-    }
-
-    private fun toJson(json: Json, value: VectorData): JsonElement = when (value) {
-        is VectorData.Dense -> JsonArray(value.values.map { JsonPrimitive(it) })
-        is VectorData.DenseArray -> JsonArray(value.values.map { JsonPrimitive(it) })
-        is VectorData.Sparse -> buildJsonObject {
-            put("indices", JsonArray(value.indices.map { JsonPrimitive(it) }))
-            put("values", JsonArray(value.values.map { JsonPrimitive(it) }))
-        }
-        is VectorData.MultiDense ->
-            JsonArray(value.vectors.map { row -> JsonArray(row.map { JsonPrimitive(it) }) })
-        is VectorData.Named -> buildJsonObject {
-            value.vectors.forEach { (name, data) -> put(name, toJson(json, data)) }
-        }
-        is VectorData.Inference -> json.encodeToJsonElement(InferenceInputSerializer, value.input)
-        is VectorData.Raw -> value.json
     }
 
     override fun deserialize(decoder: Decoder): VectorData {
@@ -116,16 +117,14 @@ internal object VectorDataSerializer : KSerializer<VectorData> {
     private fun fromJson(json: Json, element: JsonElement): VectorData = try {
         when {
             element is JsonArray && element.isNotEmpty() && element.all { it is JsonArray } ->
-                VectorData.MultiDense(element.map { json.decodeFromJsonElement(floatList, it) })
+                VectorData.MultiDense(element.map { json.decodeFromJsonElement(VectorNumbers.list, it) })
 
             element is JsonArray ->
-                VectorData.Dense(json.decodeFromJsonElement(floatList, element))
+                VectorData.Dense(json.decodeFromJsonElement(VectorNumbers.list, element))
 
             element is JsonObject && element.size == 2 && "indices" in element && "values" in element ->
-                VectorData.Sparse(
-                    indices = json.decodeFromJsonElement(intList, element.getValue("indices")),
-                    values = json.decodeFromJsonElement(floatList, element.getValue("values")),
-                )
+                json.decodeFromJsonElement(VectorNumbers.Sparse.serializer(), element)
+                    .let { VectorData.Sparse(it.indices, it.values) }
 
             element is JsonObject ->
                 VectorData.Named(element.mapValues { (_, v) -> fromJson(json, v) })

@@ -4,7 +4,6 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
-import kotlinx.serialization.builtins.FloatArraySerializer
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.descriptors.buildClassSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
@@ -209,19 +208,21 @@ public sealed interface FeedbackStrategy {
 
 /** Write-only serializer emitting each [QueryInterface] variant in Qdrant's `VectorInput | Query` shape. */
 internal object QueryInterfaceSerializer : KSerializer<QueryInterface> {
-    private val floatArray = FloatArraySerializer()
-
     override val descriptor: SerialDescriptor =
         buildClassSerialDescriptor("dev.kdrant.model.QueryInterface")
 
     override fun serialize(encoder: Encoder, value: QueryInterface) {
         val json = encoder as? JsonEncoder
             ?: throw SerializationException("QueryInterface can only be serialized to JSON")
-        if (value is QueryInterface.VectorArray) {
-            // Zero-boxing fast path: write the FloatArray straight to a JSON number array.
-            encoder.encodeSerializableValue(floatArray, value.values)
-        } else {
-            json.encodeJsonElement(toElement(json.json, value))
+        when (value) {
+            is QueryInterface.Vector -> json.encodeSerializableValue(VectorNumbers.list, value.values)
+            is QueryInterface.VectorArray -> json.encodeSerializableValue(VectorNumbers.array, value.values)
+            is QueryInterface.Sparse -> json.encodeSerializableValue(
+                VectorNumbers.Sparse.serializer(),
+                VectorNumbers.Sparse(value.indices, value.values),
+            )
+            is QueryInterface.MultiVector -> json.encodeSerializableValue(VectorNumbers.lists, value.vectors)
+            else -> json.encodeJsonElement(toElement(json.json, value))
         }
     }
 

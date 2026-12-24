@@ -100,6 +100,9 @@ jar swap. [STABILITY.md](STABILITY.md#upgrading-from-23) has both, and the behav
   Ktor's CIO engine does, so each request paid for a TCP and a TLS handshake and `keepAliveTime` did nothing.
   A search over HTTPS with a server 20 ms away took 98 ms and takes 26. On the same machine it took 3.0 ms and
   takes 0.5, and over plain HTTP 0.6 and 0.4.
+- **A vector given as a list is written as fast as an array.** Every number of it became a JSON object
+  first, so writing 500 vectors of 384 dimensions took 36 ms and takes 11. Sparse, named and multi-vectors
+  go the same way, and what is sent has not changed.
 - **`searchAs` brings back the payload it decodes.** It never asked the server for one, so every hit came
   back with `payload = null` unless the call also set `withPayload`. The example in the README did not. An
   explicit `withPayload` still wins.
